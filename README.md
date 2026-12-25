@@ -6,9 +6,11 @@ Entry for the **BNB Chain Privacy Hackathon**, Zama **"Confidential Onchain Fina
 
 A principal funds an AI agent vault in confidential cUSDC (ERC-7984) and sets an **encrypted** Rulebook spending mandate: per-payment cap, daily cap and per-payee approval threshold. The `.ai4` agent signs EIP-712 payment requests with an encrypted amount. The vault checks the request **on ciphertexts** with Zama FHE and settles policy failures as an **encrypted zero** instead of reverting. Every decision emits a receipt that commits to the agent's signed request. The verdict (**ALLOW / HOLD / BLOCK**) is itself encrypted.
 
-> **Demo video (Unlisted, The Singulant on YouTube):** https://youtu.be/LYkIIo4ZIBg (2:45, digital male voiceover)
+> **Demo video (Unlisted, The Singulant on YouTube):** https://youtu.be/LYkIIo4ZIBg (2:45, digital male voiceover)  
+> **Live web demo:** https://thesingulant.github.io/ai4-veiled-mandate/  
+> **Source:** https://github.com/TheSingulant/ai4-veiled-mandate
 
-> **Status (Dec 24, 2026):** offline MVP. Contracts and tests run on the local Hardhat chain with the Zama FHEVM mock. **Not yet deployed to BSC testnet.** The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
+> **Status (Dec 24, 2026):** source is public at https://github.com/TheSingulant/ai4-veiled-mandate and the guest-mode web demo is live at https://thesingulant.github.io/ai4-veiled-mandate/. Contracts and tests run on the local Hardhat chain with the Zama FHEVM mock. **Not yet deployed to BSC testnet**. The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
 
 ## Why confidentiality matters
 
@@ -55,6 +57,7 @@ shared/mandate-policy.ts      TypeScript mirror of the contract decision procedu
 test/VeiledMandate.test.ts    Hardhat + Zama FHEVM mock contract tests
 test/policy/                  policy-model tests (node:test via tsx)
 scripts/deploy.ts             local deploy (testnet deploy needs VEILED_NETWORK=bscTestnet + key)
+scripts/testnet-scenarios.ts  BSC testnet ALLOW / BLOCK / HOLD run -> reports/bsc-testnet-deployment.json
 .env.example                  placeholder names for deploy settings (no secrets)
 scripts/demo-local.ts         offline end-to-end run + leakage report
 reports/                      generated local run + leakage report
@@ -112,6 +115,12 @@ The deploy script takes its network from `VEILED_NETWORK`, not from `--network`:
 ```bash
 cp .env.example .env        # optional; fill DEPLOYER_PRIVATE_KEY with a TESTNET-ONLY key, never commit it
 VEILED_NETWORK=bscTestnet DEPLOYER_PRIVATE_KEY="$DEPLOYER_PRIVATE_KEY" npx hardhat run scripts/deploy.ts
+```
+
+Then run the testnet scenario runner, which mints USDCMock, wraps it into cUSDCMock, creates an encrypted mandate and sends real ALLOW, BLOCK and HOLD payments. It reads keys only from files outside the repo and writes `reports/bsc-testnet-deployment.json` with addresses, tx hashes, gas used and BscScan testnet links:
+
+```bash
+VEILED_NETWORK=bscTestnet npx hardhat run scripts/testnet-scenarios.ts
 ```
 
 It writes `deployments/97.json` with both vault addresses, the deployer, and each deployment's transaction hash, block and gas used, plus BscScan testnet links. Check that the output shows `"chainId": 97`.

@@ -6,7 +6,9 @@
 **Deadline:** Fri Jan 15, 2027, 3:59 PM PT
 **HackQuest page:** https://hackquest.io/en/hackathons/BNB-Privacy-Hackathon
 **Demo video (Unlisted):** https://youtu.be/LYkIIo4ZIBg
-**Package status (Thu Dec 24, 2026):** about 85% ready to submit. Built and tested locally. **Not** pushed to GitHub, **not** deployed to BSC testnet, **not** submitted on HackQuest. Each of those steps needs the owner's approval.
+**Public repo:** https://github.com/TheSingulant/ai4-veiled-mandate
+**Live web demo:** https://thesingulant.github.io/ai4-veiled-mandate/
+**Package status (Thu Dec 24, 2026):** public repo and GitHub Pages demo are live. **Not** deployed to BSC testnet yet (fresh testnet-only deployer awaits a faucet drip), **not** submitted on HackQuest. Each of those steps needs the owner's approval.
 
 ---
 
@@ -202,11 +204,11 @@ HackQuest requires four links plus a single-choice track. The Zama track additio
 | --- | --- | --- | --- |
 | Project name, tagline, description | HackQuest | Ready (section 11) | Nothing |
 | Track: Zama, Confidential Onchain Finance | HackQuest (single choice) | Ready | Select Zama on the form |
-| Codebase URL | HackQuest | Not ready | `TheSingulant/ai4-veiled-mandate` does not exist yet. Create public repo and push after approval |
-| App website URL | HackQuest + Zama live web demo | Not ready | Static `web/dist` is built but not hosted. Needs a public host (e.g. GitHub Pages from the repo) |
+| Codebase URL | HackQuest | Ready | https://github.com/TheSingulant/ai4-veiled-mandate (public) |
+| App website URL | HackQuest + Zama live web demo | Ready (hosted) | https://thesingulant.github.io/ai4-veiled-mandate/ returns HTTP 200 and renders. It is the guest-mode offline simulation. Zama also asks for a functioning BSC testnet deployment, which is still pending |
 | Video pitch URL | HackQuest + Zama (≤ 3:00) | Ready | https://youtu.be/LYkIIo4ZIBg (Unlisted, 2:45, The Singulant) |
 | X post / thread URL | HackQuest + Zama | Not ready | Draft below; posting needs approval |
-| BSC testnet deployment (addresses, tx hashes) | Zama | Not ready | Needs a testnet-only deployer key funded from the faucet, then `VEILED_NETWORK=bscTestnet` deploy |
+| BSC testnet deployment (addresses, tx hashes) | Zama | Not ready | Fresh testnet-only deployer `0xAFf7b9D36C1d174E64FB54E98Ae7315D29A7e882` has 0 tBNB. After a faucet drip: `VEILED_NETWORK=bscTestnet` deploy, then `scripts/testnet-scenarios.ts` |
 | Prior-work disclosure | Recommended | Ready | `PRIOR_WORK.md` |
 | Pitch deck / slides | Not requested | n/a | None needed |
 | HackQuest registration | Required to submit | Unverified | Confirm the Singulant HackQuest account is registered |
