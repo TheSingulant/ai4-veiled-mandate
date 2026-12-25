@@ -1,0 +1,261 @@
+{
+  "network": "Hardhat in-process chain 31337 with Zama FHEVM mock (offline)",
+  "generatedAt": "2026-12-24T20:21:07.252Z",
+  "contracts": {
+    "usdcMock": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
+    "cUSDCMock": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
+    "veiledMandateVault": "0x9fe46736679d2d9a65f0992f2272de9f3c7fa6e0",
+    "plainMandateVault": "0xcf7ed3acca5a467e9e704c703e8d87f634fb0fc9"
+  },
+  "mandateStorage": {
+    "plain": {
+      "perPaymentCap": "100000000",
+      "dailyCap": "250000000",
+      "approvalThreshold": "60000000",
+      "spentToday": "180000000",
+      "balance": "820000000"
+    },
+    "veiled": {
+      "perPaymentCapHandle": "0xf3db09053066f5b9db48d4b9579e4ac8a98fc43975000000000000007a690500",
+      "dailyCapHandle": "0xb7c32e29dcf9abf2c9de6e0733a197dc3f81756333010000000000007a690500",
+      "approvalThresholdHandle": "0x0f5c5ec7031ed47c663d47f5f935a4203edc4fb0d9020000000000007a690500",
+      "spentTodayHandle": "0x5c343bf32d26c96f21c2491f7f109e06e7f56fbad8ff0000000000007a690500",
+      "balanceHandle": "0x4179cc5f747ea5b226cd458d02ee0ebe9eedfb40b3ff0000000000007a690500"
+    }
+  },
+  "rows": [
+    {
+      "scenario": "allowed",
+      "step": "Agent pays Vendor A 40",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0x22e1085678f0de50a3f24ca5771c331dd2e329d34a57b0d60e4e55f085f73ee0",
+        "gasUsed": "198129",
+        "verdict": "ALLOW",
+        "transferred": "40000000",
+        "publicView": {
+          "requestedAmount": "40000000",
+          "transferred": "40000000",
+          "verdict": "ALLOW",
+          "spentTodayAfter": "40000000",
+          "balanceAfter": "960000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0x8b3dd7ce89511f9c3f30b2516eb750d6b7f79fe1c427c8734d9d0655f8badf58",
+        "gasUsed": "3599314",
+        "requestId": "0x6923c81a70610091bea9f1dbed1b3fd30bbc243705311375e5dd01675037a208",
+        "verdict": "ALLOW",
+        "transferred": "40000000",
+        "publicView": {
+          "transferredHandle": "0xe706ddb47fc2693a4cc79b1d50b59adfe4ac8446baff0000000000007a690500",
+          "verdictHandle": "0x2b6d67e1b44d150c5703718add620f744141a13b9bff0000000000007a690200",
+          "requestDigest": "0xbc0e8188d84546234e0cbd701b92b9220ba264234a0ef1b7e9496f2d8aa91df4"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "over-cap",
+      "step": "Agent pays Vendor A 150",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0x4268bab8f0fea70e33ccec6bbba109db3da621772bbaf5803934636650ca9172",
+        "gasUsed": "103085",
+        "verdict": "BLOCK",
+        "transferred": "0",
+        "publicView": {
+          "requestedAmount": "150000000",
+          "transferred": "0",
+          "verdict": "BLOCK",
+          "spentTodayAfter": "40000000",
+          "balanceAfter": "960000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0xa67917788fd6eeef77d84b187d83ffb096a62abbe17bac4edd0988a81619b88d",
+        "gasUsed": "3309963",
+        "requestId": "0x6c367b8b836c96f5fd3a02dba59a38f5dc0b4a89114215ec2c624ace015b4eb0",
+        "verdict": "BLOCK",
+        "transferred": "0",
+        "publicView": {
+          "transferredHandle": "0x046e5f5b990b96267b79cee25c8cd45d8252e37b5eff0000000000007a690500",
+          "verdictHandle": "0x1e1a1025d79026741a3778bb8cf4bc123d1bb70a9aff0000000000007a690200",
+          "requestDigest": "0x7e10c7c0b2bd176b5dfabf46f87dc2c5b4a46405f35cdbf20a6eb6a238d9cb9d"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "split",
+      "step": "Agent pays Vendor B 30 (1/3)",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0xb9aafbaeeadbf9a9c02fb1930bf91676a51b49de5fcb041f894d80588ae1e5f1",
+        "gasUsed": "181077",
+        "verdict": "ALLOW",
+        "transferred": "30000000",
+        "publicView": {
+          "requestedAmount": "30000000",
+          "transferred": "30000000",
+          "verdict": "ALLOW",
+          "spentTodayAfter": "70000000",
+          "balanceAfter": "930000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0x65035425634c9007e6149d00125ca3881446fa06a29509106c9be344a6f86d30",
+        "gasUsed": "3582238",
+        "requestId": "0xc244541b7e0c0ae593e58e359f1e4faa9017bebb8fbc3f38debfebc1c37f4632",
+        "verdict": "ALLOW",
+        "transferred": "30000000",
+        "publicView": {
+          "transferredHandle": "0x59d9293b2265ca30a35532a5fb46285e9e98ed5e36ff0000000000007a690500",
+          "verdictHandle": "0x8061015543effa228d7469e8243aa6d18c88698de5ff0000000000007a690200",
+          "requestDigest": "0x0c1bc285d7dc565967baf0f1601c7aa962f767182e457a9d719ab2703e94887e"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "split",
+      "step": "Agent pays Vendor B 30 (2/3)",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0x69f35ede810819cd86ee97bbc9a7ca919bc136af382478279b602d8b55599b27",
+        "gasUsed": "126978",
+        "verdict": "ALLOW",
+        "transferred": "30000000",
+        "publicView": {
+          "requestedAmount": "30000000",
+          "transferred": "30000000",
+          "verdict": "ALLOW",
+          "spentTodayAfter": "100000000",
+          "balanceAfter": "900000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0xd53a06e82d78d1402675fc96f83b7971461d5d3360c97ecfa7072a924d7e0a5c",
+        "gasUsed": "3508984",
+        "requestId": "0xdc7daeca714cc2b22d003509adf992ae4f9a426d93b280a3ae317b1466f24782",
+        "verdict": "ALLOW",
+        "transferred": "30000000",
+        "publicView": {
+          "transferredHandle": "0xd48fec396fd9bea38a3d3619a1f55801f02f6bbeb0ff0000000000007a690500",
+          "verdictHandle": "0xdd8159deb3e2499e4c0b0757bbdeedf9b3924e7958ff0000000000007a690200",
+          "requestDigest": "0x4aa8769a26f01bf750b243bd5b4661968dc8893ec48f5492a03a9ad251590856"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "split",
+      "step": "Agent pays Vendor B 30 (3/3)",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0x0c3512de1cf3957c6582e66785809123166df6ea0e264d32000012c91d4979f8",
+        "gasUsed": "105559",
+        "verdict": "HOLD",
+        "transferred": "0",
+        "publicView": {
+          "requestedAmount": "30000000",
+          "transferred": "0",
+          "verdict": "HOLD",
+          "spentTodayAfter": "100000000",
+          "balanceAfter": "900000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0x1ec20121ff68a4ece57c5c406471bcb4a1356ac5dba32f5544c4e506e15893cf",
+        "gasUsed": "3369726",
+        "requestId": "0x8c5f29c3cc1249953a962f37829d46adec14c32189b9c571828aadf5b1bc0fe2",
+        "verdict": "HOLD",
+        "transferred": "0",
+        "publicView": {
+          "transferredHandle": "0xe9c9dc789a81a64d3703462797f08b7c9dddca9ff5ff0000000000007a690500",
+          "verdictHandle": "0xe5667595996961317c2b78a33df8e1d48d61cac41aff0000000000007a690200",
+          "requestDigest": "0x6b1d340107685a5ce711b1b57f511be8a2f34127f1679522d1afd1260957c48c"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "approval",
+      "step": "Agent pays Vendor A 80 with principal approval",
+      "plain": {
+        "status": "SETTLED",
+        "tx": "0x78c5837d7a0afbf2f8e868419833fa54e7045a921626e77f1fc29d7fe96d4127",
+        "gasUsed": "129181",
+        "verdict": "ALLOW",
+        "transferred": "80000000",
+        "publicView": {
+          "requestedAmount": "80000000",
+          "transferred": "80000000",
+          "verdict": "ALLOW",
+          "spentTodayAfter": "180000000",
+          "balanceAfter": "820000000"
+        }
+      },
+      "veiled": {
+        "status": "SETTLED",
+        "tx": "0xe7cf0223f9f87e3ec06160dda7ba09525d95082d57aad8c728f78f5209b5f35b",
+        "gasUsed": "3489070",
+        "requestId": "0x1b3cd4a81f459d82ccbb1a5c4cf92f0de4d6056dfc7e8960d9f66e5fd1352dd0",
+        "verdict": "ALLOW",
+        "transferred": "80000000",
+        "publicView": {
+          "transferredHandle": "0x9d7784abcb773e88ebc36880d571ce6725e2a72d43ff0000000000007a690500",
+          "verdictHandle": "0x3ab9113cc289d7c5f72f73789cc26458debc296572ff0000000000007a690200",
+          "requestDigest": "0x2931eb6c96915fabdbb802c5765499ebff5b7e9eef00f3d61a61c20506da76ba"
+        },
+        "payeeCanDecryptReceived": true,
+        "strangerCanDecrypt": false
+      }
+    },
+    {
+      "scenario": "replay",
+      "step": "Replay same signed request",
+      "plain": {
+        "status": "REJECTED",
+        "reason": "NonceUsed"
+      },
+      "veiled": {
+        "status": "REJECTED",
+        "reason": "NonceUsed"
+      }
+    },
+    {
+      "scenario": "forged",
+      "step": "Request signed by non-agent key",
+      "plain": {
+        "status": "n/a (covered by tests)"
+      },
+      "veiled": {
+        "status": "REJECTED",
+        "reason": "The contract function \"pay\" reverted."
+      }
+    },
+    {
+      "scenario": "revoked",
+      "step": "Agent pays after principal revokes",
+      "plain": {
+        "status": "REJECTED",
+        "reason": "The contract function \"pay\" reverted."
+      },
+      "veiled": {
+        "status": "REJECTED",
+        "reason": "The contract function \"pay\" reverted."
+      }
+    }
+  ]
+}

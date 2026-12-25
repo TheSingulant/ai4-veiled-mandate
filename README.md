@@ -1,0 +1,130 @@
+# AI4 Veiled Mandate
+
+**The Singulant · AI⁴**: give your AI agent a budget on BNB Chain without publishing the budget.
+
+Entry for the **BNB Chain Privacy Hackathon**, Zama **"Confidential Onchain Finance"** track (closes Fri Jan 15, 2027, 3:59 PM PT).
+
+A principal funds an AI agent vault in confidential cUSDC (ERC-7984) and sets an **encrypted** Rulebook spending mandate: per-payment cap, daily cap and per-payee approval threshold. The `.ai4` agent signs EIP-712 payment requests with an encrypted amount. The vault checks the request **on ciphertexts** with Zama FHE and settles policy failures as an **encrypted zero** instead of reverting. Every decision emits a receipt that commits to the agent's signed request. The verdict (**ALLOW / HOLD / BLOCK**) is itself encrypted.
+
+> **Demo video (Unlisted, The Singulant on YouTube):** https://youtu.be/LYkIIo4ZIBg (2:45, digital male voiceover)
+
+> **Status (Dec 24, 2026):** offline MVP. Contracts and tests run on the local Hardhat chain with the Zama FHEVM mock. **Not yet deployed to BSC testnet.** The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
+
+## Why confidentiality matters
+
+A public spending cap tells every counterparty and attacker exactly how much an agent can be pushed to spend. A public daily spend reveals treasury activity. FHE hides both while the chain still enforces them.
+
+## How it works
+
+1. Principal calls `createMandate("procurement.ai4", agent, auditor, expiry)`, then `setLimits` with three encrypted limits in one input proof, then `setPayeeAllowed`, then `fundAgent` (principal first calls `cUSDC.setOperator(vault, until)`).
+2. The scripted agent signs `PaymentRequest(agentId, agent, payee, amountHandle, requestId, nonce, expiry)`. `amountHandle` is the encrypted-input handle, which binds the signature to that ciphertext.
+3. `pay(...)` runs public-fact checks that may revert: caller is the agent, mandate not revoked or expired, payee allowlisted, request matches the call, request not expired, nonce and requestId unused, signature valid.
+4. It then evaluates on ciphertexts: `amount > 0`, `amount <= perPaymentCap`, `spentToday + amount <= dailyCap`, `amount <= balance`, and `payeeSpentToday + amount <= approvalThreshold` unless the principal approved this `requestId`.
+5. `FHE.select` turns a failed check into a transfer of 0. The verdict is `ALLOW` if something moved, `BLOCK` if a hard limit failed, otherwise `HOLD` (needs principal approval).
+6. Access control: stored handles are readable by the contract, the principal and an optional auditor. The transferred amount is readable by the principal, the payee, the agent and the auditor. The verdict is readable by the principal, the agent and the auditor. Nothing is made publicly decryptable.
+
+### Verdicts
+
+| Verdict | Meaning | Funds moved |
+| --- | --- | --- |
+| ALLOW | Within all limits (or approved) | requested amount |
+| HOLD | Per-payee cumulative total today exceeds the encrypted approval threshold | encrypted 0 |
+| BLOCK | Over per-payment cap, over daily cap, insufficient balance, or zero amount | encrypted 0 |
+| REJECTED (revert) | Public-fact failure: replay, forged signature, wrong caller, tampered request, payee not allowlisted, expired or revoked mandate | none |
+
+### Disclosure matrix
+
+| Data | Public observer | Payee | Agent | Principal | Auditor (optional) |
+| --- | --- | --- | --- | --- | --- |
+| Per-payment cap, daily cap, approval threshold | encrypted | encrypted | encrypted | decrypt | decrypt |
+| Payment amount | encrypted | decrypts own received amount | knows (it chose it) | decrypt | decrypt |
+| Daily spend / vault balance | encrypted | encrypted | encrypted | decrypt | decrypt |
+| Verdict | encrypted | encrypted | decrypt | decrypt | decrypt |
+| Agent, payee, timing, nonce, request digest | public | public | public | public | public |
+| Allowlist, expiry, revocation, reverts | public | public | public | public | public |
+
+## Repository layout
+
+```
+contracts/
+  AI4VeiledMandateVault.sol   confidential mandate vault (Zama FHEVM, ERC-7984 payouts)
+  PlainMandateVault.sol       demo-only plaintext baseline ("before")
+  mocks/MockUSDC.sol          local 6-decimal ERC-20 stand-in for BSC testnet USDCMock
+  mocks/MockCUSDC.sol         local ERC-7984 wrapper stand-in for BSC testnet cUSDCMock
+shared/mandate-policy.ts      TypeScript mirror of the contract decision procedure
+test/VeiledMandate.test.ts    Hardhat + Zama FHEVM mock contract tests
+test/policy/                  policy-model tests (node:test via tsx)
+scripts/deploy.ts             local deploy (testnet deploy needs VEILED_NETWORK=bscTestnet + key)
+.env.example                  placeholder names for deploy settings (no secrets)
+scripts/demo-local.ts         offline end-to-end run + leakage report
+reports/                      generated local run + leakage report
+web/                          React + Vite guest-mode demo (offline simulation)
+PRIOR_WORK.md                 prior-work disclosure
+LICENSE                       MIT
+```
+
+## Quick start (offline)
+
+```bash
+npm install --legacy-peer-deps
+npm run compile
+npm test                 # contracts (FHEVM mock) + policy model + web tests + typechecks + web build
+npm run demo:local       # scripted scenarios on both vaults -> reports/leakage-report.md
+
+cd web && npm install
+npm run dev              # guest-mode demo at http://localhost:5173
+```
+
+`--legacy-peer-deps` is needed because `@openzeppelin/confidential-contracts@0.5.3` declares `@fhevm/solidity@0.11.1`, while this project uses `@fhevm/solidity@0.14.9` for BSC testnet (chain 97) support through `ZamaMultiChainConfig`. The contracts compile and all tests pass with this combination.
+
+## Test results (local, Dec 24, 2026)
+
+**69 / 69 passing**: 37 contract tests + 20 policy-model tests (both run by `hardhat test`, which reports 57 passing) + 12 web tests. Typechecks pass and the Vite production build succeeds. `npm test` runs everything.
+
+## Leakage report
+
+`reports/leakage-report.md` is generated by `npm run demo:local`. It shows the plaintext baseline's limits and amounts next to the veiled vault's ciphertext handles, plus which roles could decrypt each result.
+
+## Honest limits
+
+- Not yet deployed on BSC testnet. FHE gas and latency on chain 97 are unmeasured. On the local mock, a veiled `pay` used about 3.3M to 3.6M gas, against about 0.1M to 0.2M for the plaintext baseline.
+- **Gas side channel:** on the local mock, settled outcomes used different amounts of gas (ALLOW about 3.59M, HOLD about 3.37M, BLOCK about 3.31M), mostly because an ALLOW performs a real token transfer. An observer who studies gas may infer whether a payment went through. Amounts and limits are not revealed by this. Whether the gap persists on BSC testnet still needs measuring.
+- Payee addresses, agent address, timing, nonces and number of attempts are public. A payee learns the amount it received.
+- Public-fact failures revert and are visible. Secret-dependent failures settle as encrypted zero.
+- A HOLD consumes the nonce. After approval, the agent signs a new request with the approved `requestId`.
+- The `.ai4` name is a lookup anchor only (`agentId = keccak256(name)`); spending authority comes from the principal-set mandate. There is no on-chain `.ai4` resolver integration yet.
+- The agent is scripted. No language model is involved.
+- The web demo is an offline simulation. Its handles are illustrative placeholders, not FHE ciphertexts.
+
+## Prior work
+
+This is a fresh codebase. Two earlier AI⁴ projects overlap in concept and are disclosed here; **no code was copied from either**:
+
+- **`ai4-mandate-guard`** (private, Qatom Trust Layer Lab): an off-chain Python bounded-spend gate with principal-signed mandates, caps, daily window, approval threshold, split-purchase rule, fail-closed enforcement and hash-chained receipts. No chain contracts, no FHE, no confidentiality.
+- **`ai4-agentid-payguard`** (private, AI4 Agent ID Bridge): a **plaintext** BNB Chain contract that verifies an EIP-712 `.ai4` spending mandate and releases a bounded ERC-20 payment.
+
+What is new here: encrypted limits and amounts, zero-on-failure settlement, encrypted verdicts, encrypted split-payment detection, principal approval override, payee selective disclosure, and the before/after leakage comparison. Details are in [PRIOR_WORK.md](PRIOR_WORK.md).
+
+## BSC testnet deploy (staged, not yet run)
+
+The deploy script takes its network from `VEILED_NETWORK`, not from `--network`:
+
+```bash
+cp .env.example .env        # optional; fill DEPLOYER_PRIVATE_KEY with a TESTNET-ONLY key, never commit it
+VEILED_NETWORK=bscTestnet DEPLOYER_PRIVATE_KEY="$DEPLOYER_PRIVATE_KEY" npx hardhat run scripts/deploy.ts
+```
+
+It writes `deployments/97.json` with both vault addresses, the deployer, and each deployment's transaction hash, block and gas used, plus BscScan testnet links. Check that the output shows `"chainId": 97`.
+
+## Deployed addresses
+
+| Network | Contract | Address |
+| --- | --- | --- |
+| BSC testnet (97) | AI4VeiledMandateVault | not deployed yet |
+| BSC testnet (97) | PlainMandateVault | not deployed yet |
+| BSC testnet (97) | cUSDCMock (Zama) | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
+| BSC testnet (97) | USDCMock (Zama) | `0xf468c93b4f9c5fc72698d0674b7c5c61ced124dc` |
+
+## License
+
+MIT © 2026 The Singulant. See [LICENSE](LICENSE).

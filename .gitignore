@@ -1,0 +1,15 @@
+node_modules/
+artifacts/
+cache/
+fhevmTemp/
+web/dist/
+deployments/
+.env
+.env.*
+*.log
+
+# Demo render intermediates (frames, segments, raw voiceover). Keep only the final MP4 and script.
+demo/work/
+
+# Allow a placeholder env template; real .env files stay ignored.
+!.env.example
