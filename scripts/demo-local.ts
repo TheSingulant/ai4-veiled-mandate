@@ -59,7 +59,11 @@ async function veiledPay(amount: bigint, payee: Address, o: { approve?: boolean;
     agentId: AGENT_ID, agent: agent.account.address, payee, amountHandle: x.h[0],
     requestId: keccak256(toHex(`demo-${n}`)), nonce: BigInt(n), expiry: (await now()) + 3600n,
   };
-  if (o.approve) await vault.write.approveRequest([AGENT_ID, req.requestId]);
+  if (o.approve) {
+    // approval is bound to this requestId, this payee and an encrypted maximum (here: the invoice amount)
+    const ap = await enc([amount], principal.account.address, vault.address);
+    await vault.write.approveRequest([AGENT_ID, req.requestId, payee, ap.h[0], ap.p]);
+  }
   const sig = await (o.signer ?? agent).signTypedData({ account: (o.signer ?? agent).account,
     domain: { name: 'AI4 Veiled Mandate', version: '1', chainId: await pc.getChainId(), verifyingContract: vault.address },
     types: { PaymentRequest: [

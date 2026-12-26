@@ -43,8 +43,8 @@ AI4 Veiled Mandate lets a principal fund an AI agent vault in confidential cUSDC
 
 | Layer | What it does |
 | --- | --- |
-| **Contracts (Zama FHEVM, Solidity 0.8.27)** | `contracts/AI4VeiledMandateVault.sol` (498 lines): encrypted mandate (`euint64` per-payment cap, daily cap, approval threshold, spent today, balance; per-payee daily spend), EIP-712 signed requests with nonces and requestIds, `FHE.fromExternal` input proofs, `FHE.select` zero-on-failure settlement, encrypted `euint8` verdict, receipts, principal approve / revoke / restore, optional auditor ACL, ERC-7984 confidential payouts. `contracts/PlainMandateVault.sol` is a demo-only plaintext baseline for the before/after comparison. |
-| **Policy engine (TypeScript mirror)** | `shared/mandate-policy.ts` mirrors the contract decision procedure. It drives the guest-mode web console and is checked against the contract behaviour by differential tests, including 2,000 randomized attempts. |
+| **Contracts (Zama FHEVM, Solidity 0.8.27)** | `contracts/AI4VeiledMandateVault.sol` (555 lines): encrypted mandate (`euint64` per-payment cap, daily cap, approval threshold, spent today, balance; per-payee daily spend), EIP-712 signed requests with nonces and requestIds, `FHE.fromExternal` input proofs, `FHE.select` zero-on-failure settlement, encrypted `euint8` verdict, receipts, principal approve / revoke / restore, optional auditor ACL, ERC-7984 confidential payouts. `contracts/PlainMandateVault.sol` is a demo-only plaintext baseline for the before/after comparison. |
+| **Policy engine (TypeScript mirror)** | `shared/mandate-policy.ts` mirrors the contract decision procedure. It drives the guest-mode web console. Its 2,000 randomized attempts are property tests of the TypeScript policy model itself (not contract differential tests); the Solidity contracts are tested separately on the Hardhat + Zama FHEVM mock, and the plaintext baseline is compared with the veiled vault on scripted scenarios. |
 | **Web console (React + Vite)** | `web/`: no-login guest mode, labelled **"Offline simulation"**. Scenario picker (allowed, over cap, split payments, principal approval, replay and other attacks), role switcher (public observer / payee / agent / principal) for the before-vs-after view, disclosure matrix, honest limits. Its handles are illustrative placeholders, not real FHE ciphertexts. |
 | **Reports** | `npm run demo:local` runs the scripted scenarios on both vaults on the local FHEVM mock and writes `reports/leakage-report.md` and `reports/local-demo-run.json`. |
 
@@ -63,13 +63,13 @@ AI4 Veiled Mandate lets a principal fund an AI agent vault in confidential cUSDC
 
 | Item | Status |
 | --- | --- |
-| Test suite | **69 / 69 passing** on the local Hardhat chain with the Zama FHEVM mock: 37 contract tests + 20 policy-model tests + 12 web tests. Typechecks pass. Vite production build succeeds. Re-run Dec 24, 2026. |
+| Test suite | **88 / 88 passing**: 51 contract tests on the local Hardhat chain with the Zama FHEVM mock + 20 TypeScript policy-model tests + 17 web tests. Typechecks pass. Vite production build succeeds. Re-run Dec 25, 2026 after review fixes. |
 | Web demo | Runs locally in guest mode as an **offline simulation** (TypeScript mirror). It is not connected to a chain. |
 | Real FHE execution | Verified **only** on the local Zama FHEVM mock. |
 | BSC testnet (chain 97) | **Not deployed.** Deployment is staged and ready to run once approved (see runbook). Testnet gas and latency are unmeasured. |
 | Local deploy record | `deployments/31337.json` (local chain only). |
 
-**Gas note (local FHEVM mock):** a veiled `pay` used about **3.59M gas for ALLOW, 3.37M for HOLD and 3.31M for BLOCK**, against about 0.1M to 0.2M for the plaintext baseline. The gap exists mostly because an ALLOW performs a real token transfer. An observer who studies gas may infer **whether** a payment went through, but not the amounts or limits. Whether the gap persists on BSC testnet still needs measuring.
+**Gas note (local FHEVM mock):** a veiled `pay` used about **3.59M gas for ALLOW, 3.37M for HOLD and 3.31M for BLOCK**, against about 0.1M to 0.2M for the plaintext baseline. Every outcome, including HOLD and BLOCK, calls the token's `confidentialTransfer` (with an encrypted zero on policy failure), so the gap is not simply a real transfer happening; it comes from data-dependent differences inside the confidential token and FHE operations. An observer who studies gas may infer **whether** a payment went through, but not the amounts or limits. Whether the gap persists on BSC testnet still needs measuring.
 
 ## 8. Honest Limits
 
@@ -77,7 +77,7 @@ AI4 Veiled Mandate lets a principal fund an AI agent vault in confidential cUSDC
 - Gas side channel as described above.
 - Payee addresses, agent address, timing, nonces and number of attempts are public. A payee learns the amount it received.
 - Public-fact failures revert and are visible; secret-dependent failures settle as encrypted zero.
-- A HOLD consumes the nonce. After approval, the agent signs a new request with the approved `requestId`.
+- A HOLD is final and consumes its nonce and requestId. To pay the invoice afterwards, the agent creates a new request with a fresh nonce and a fresh requestId; the principal approves that new requestId, and the agent then submits the new request referencing the approved `requestId`.
 - The `.ai4` name is a lookup anchor only (`agentId = keccak256(name)`). There is no on-chain `.ai4` resolver integration yet.
 - The agent is scripted. No language model is involved.
 - The web demo is an offline simulation with illustrative handles.
@@ -123,7 +123,7 @@ The walkthrough shows the local guest-mode simulation. The video says so on scre
 **Tagline:** Give your AI agent a budget on BNB Chain without publishing the budget.
 
 **Short description:**
-AI4 Veiled Mandate by The Singulant lets a principal give an AI agent a spending budget on BNB Chain without publishing it. The per-payment cap, daily cap and per-payee approval threshold are stored on-chain only as Zama FHEVM `euint64` ciphertexts, and payouts use confidential cUSDC (ERC-7984). The agent signs EIP-712 payment requests with an encrypted amount. The vault checks each request on ciphertexts and returns an encrypted ALLOW, HOLD or BLOCK verdict. Policy failures settle as an encrypted zero instead of reverting, so revert data cannot reveal the limits. Every decision writes an audit receipt that commits to the agent's signed request. 69/69 tests pass on the local Zama FHEVM mock. The web console runs in guest mode as an offline simulation. BSC testnet deployment is staged.
+AI4 Veiled Mandate by The Singulant lets a principal give an AI agent a spending budget on BNB Chain without publishing it. The per-payment cap, daily cap and per-payee approval threshold are stored on-chain only as Zama FHEVM `euint64` ciphertexts, and payouts use confidential cUSDC (ERC-7984). The agent signs EIP-712 payment requests with an encrypted amount. The vault checks each request on ciphertexts and returns an encrypted ALLOW, HOLD or BLOCK verdict. Policy failures settle as an encrypted zero instead of reverting, so revert data cannot reveal the limits. Every decision writes an audit receipt that commits to the agent's signed request. 88/88 automated tests pass (51 contract tests on the local Zama FHEVM mock, 20 policy-model tests, 17 web tests). The web console runs in guest mode as an offline simulation. BSC testnet deployment is staged.
 
 **Track:** Zama: Confidential Onchain Finance
 
@@ -138,7 +138,8 @@ AI4 Veiled Mandate by The Singulant lets a principal give an AI agent a spending
 ```bash
 cd /workspace/ai4-veiled-mandate
 npm install --legacy-peer-deps      # only if node_modules is missing
-npm test                            # expect 37 contract + 20 policy + 12 web = 69 passing, typechecks OK, "✓ built"
+npm --prefix web install            # only if web/node_modules is missing
+npm test                            # expect 51 contract + 20 policy + 17 web = 88 passing, typechecks OK, "✓ built"
 npm run demo:local                  # refreshes reports/leakage-report.md
 ```
 
@@ -147,7 +148,7 @@ npm run demo:local                  # refreshes reports/leakage-report.md
 1. Use a dedicated deployer wallet for testnet only. Never paste a mainnet key.
 2. Fund it with test BNB from the official BNB Chain testnet faucet: https://www.bnbchain.org/en/testnet-faucet
 3. Budget: each veiled `pay` used about 3.3M to 3.6M gas on the local mock, and deployment writes two contracts. Keep at least ~0.1 tBNB so a full scripted scenario run has room. Testnet gas is free faucet funds, but confirm the balance before deploying.
-4. Store the key outside the repo, e.g. `npx hardhat keystore set DEPLOYER_PRIVATE_KEY`, or export it in the shell for the session only. Optional: `BSCSCAN_API_KEY` for verification, `BSC_TESTNET_RPC_URL` to override the default RPC `https://data-seed-prebsc-1-s1.bnbchain.org:8545`.
+4. Store the key outside the repo and export it as the `DEPLOYER_PRIVATE_KEY` environment variable in the shell for the session only (the Hardhat network config and `scripts/testnet-scenarios.ts` read `DEPLOYER_PRIVATE_KEY` from the environment; the scenario runner also accepts `DEPLOYER_KEY_FILE`, and `AGENT_PRIVATE_KEY` / `AGENT_KEY_FILE` for the scripted agent). The Hardhat keystore is not wired into this configuration. Optional: `BSCSCAN_API_KEY` for verification, `BSC_TESTNET_RPC_URL` to override the default RPC `https://data-seed-prebsc-1-s1.bnbchain.org:8545`.
 
 ### 12.3 One-command deploy
 
@@ -174,7 +175,7 @@ npx hardhat verify --network bscTestnet <plainMandateVault> 0xf468c93b4f9c5fc726
 
 1. Record testnet gas for ALLOW, HOLD and BLOCK from real transactions, and update the gas note honestly (local mock numbers stay labelled as local).
 2. Update the "Deployed addresses" table in `README.md` and the status lines in this file and the README.
-3. Note: `scripts/demo-local.ts` is the local scenario runner. A testnet scenario run is not scripted yet; if judges need on-chain testnet transactions, add a small testnet runner or send the calls manually, then record the tx hashes.
+3. `scripts/testnet-scenarios.ts` is the BSC testnet scenario runner (setup, ALLOW, BLOCK, split-payment HOLD). Run it with `VEILED_NETWORK=bscTestnet npx hardhat run scripts/testnet-scenarios.ts` after `deployments/97.json` exists. It writes `reports/bsc-testnet-deployment.json`, separating verified on-chain transaction receipts from expected off-chain verdicts (encrypted outcomes still need authorized decryption to be verified). `scripts/demo-local.ts` remains the local runner.
 
 ### 12.5 Publish and submit (owner approval required)
 
@@ -207,13 +208,13 @@ HackQuest requires four links plus a single-choice track. The Zama track additio
 | Codebase URL | HackQuest | Ready | https://github.com/TheSingulant/ai4-veiled-mandate (public) |
 | App website URL | HackQuest + Zama live web demo | Ready (hosted) | https://thesingulant.github.io/ai4-veiled-mandate/ returns HTTP 200 and renders. It is the guest-mode offline simulation. Zama also asks for a functioning BSC testnet deployment, which is still pending |
 | Video pitch URL | HackQuest + Zama (≤ 3:00) | Ready | https://youtu.be/LYkIIo4ZIBg (Unlisted, 2:45, The Singulant) |
-| X post / thread URL | HackQuest + Zama | Not ready | Draft below; posting needs approval |
+| X post / thread URL | HackQuest + Zama | Ready | https://x.com/SingulantChain/status/2136679386912837923 |
 | BSC testnet deployment (addresses, tx hashes) | Zama | Not ready | Fresh testnet-only deployer `0xAFf7b9D36C1d174E64FB54E98Ae7315D29A7e882` has 0 tBNB. After a faucet drip: `VEILED_NETWORK=bscTestnet` deploy, then `scripts/testnet-scenarios.ts` |
 | Prior-work disclosure | Recommended | Ready | `PRIOR_WORK.md` |
 | Pitch deck / slides | Not requested | n/a | None needed |
 | HackQuest registration | Required to submit | Unverified | Confirm the Singulant HackQuest account is registered |
 
-### Draft X post (not posted; needs approval)
+### X post (published by @SingulantChain: https://x.com/SingulantChain/status/2136679386912837923)
 
 > Introducing AI4 Veiled Mandate by The Singulant · AI⁴.
 >

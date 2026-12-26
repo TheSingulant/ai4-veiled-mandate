@@ -3,7 +3,7 @@
 **Brand:** The Singulant · AI⁴
 **Voice:** OpenAI TTS `tts-1-hd`, voice `onyx` (digital male voiceover), loudness-normalized to -16 LUFS
 **Target:** 2:30–2:45, hard cap 3:00 · 1920x1080 H.264 + AAC
-**Honesty:** the walkthrough is the local guest-mode web UI ("Offline simulation", TypeScript mirror of the contract rules). Real FHE execution is proven by the local Hardhat + Zama FHEVM mock suite (69/69 tests). BSC testnet deployment is staged, not yet run.
+**Honesty:** the walkthrough is the local guest-mode web UI ("Offline simulation", TypeScript mirror of the contract rules). Contract behavior is verified locally with the Hardhat + Zama FHEVM mock suite, which simulates FHEVM semantics. BSC testnet deployment is staged, not yet run.
 
 | # | Beat | Visual |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Next, one hundred fifty, over the per-payment cap. It does not revert, which wou
 
 ## 7 · HOLD
 
-Now split payments: thirty, plus thirty, plus thirty, to one vendor. The third pushes that vendor's running total over the encrypted approval threshold, so the verdict is hold, until the principal approves that request.
+Now split payments: thirty, plus thirty, plus thirty, to one vendor. The third pushes that vendor's running total over the encrypted approval threshold, so the verdict is hold. A hold is final. To pay the invoice, the principal approves a new request ID, bound to that vendor and an encrypted maximum amount, and the agent submits a new request referencing the approved request ID.
 
 ## 8 · Approval + attacks
 

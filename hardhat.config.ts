@@ -3,7 +3,7 @@ import hardhatToolboxViemPlugin from '@nomicfoundation/hardhat-toolbox-viem';
 import { configVariable, defineConfig } from 'hardhat/config';
 
 // Deployment to BSC testnet is intentionally not wired to any key in this repo.
-// Set DEPLOYER_PRIVATE_KEY via `npx hardhat keystore` or the environment only when deploying.
+// Set DEPLOYER_PRIVATE_KEY via the environment only when deploying.
 export default defineConfig({
   plugins: [hardhatToolboxViemPlugin, fhevmPlugin],
   solidity: {

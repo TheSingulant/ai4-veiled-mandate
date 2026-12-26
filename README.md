@@ -21,7 +21,7 @@ A public spending cap tells every counterparty and attacker exactly how much an 
 1. Principal calls `createMandate("procurement.ai4", agent, auditor, expiry)`, then `setLimits` with three encrypted limits in one input proof, then `setPayeeAllowed`, then `fundAgent` (principal first calls `cUSDC.setOperator(vault, until)`).
 2. The scripted agent signs `PaymentRequest(agentId, agent, payee, amountHandle, requestId, nonce, expiry)`. `amountHandle` is the encrypted-input handle, which binds the signature to that ciphertext.
 3. `pay(...)` runs public-fact checks that may revert: caller is the agent, mandate not revoked or expired, payee allowlisted, request matches the call, request not expired, nonce and requestId unused, signature valid.
-4. It then evaluates on ciphertexts: `amount > 0`, `amount <= perPaymentCap`, `spentToday + amount <= dailyCap`, `amount <= balance`, and `payeeSpentToday + amount <= approvalThreshold` unless the principal approved this `requestId`.
+4. It then evaluates on ciphertexts: `amount > 0`, `amount <= perPaymentCap`, `spentToday + amount <= dailyCap`, `amount <= balance`, and `payeeSpentToday + amount <= approvalThreshold` unless the principal approved this `requestId` for this payee and the encrypted amount is within the approved encrypted maximum (`approveRequest(agentId, requestId, payee, encMaxAmount, inputProof)`).
 5. `FHE.select` turns a failed check into a transfer of 0. The verdict is `ALLOW` if something moved, `BLOCK` if a hard limit failed, otherwise `HOLD` (needs principal approval).
 6. Access control: stored handles are readable by the contract, the principal and an optional auditor. The transferred amount is readable by the principal, the payee, the agent and the auditor. The verdict is readable by the principal, the agent and the auditor. Nothing is made publicly decryptable.
 
@@ -70,19 +70,19 @@ LICENSE                       MIT
 
 ```bash
 npm install --legacy-peer-deps
+npm --prefix web install # web demo dependencies (needed by the web tests and web build inside npm test)
 npm run compile
 npm test                 # contracts (FHEVM mock) + policy model + web tests + typechecks + web build
 npm run demo:local       # scripted scenarios on both vaults -> reports/leakage-report.md
 
-cd web && npm install
-npm run dev              # guest-mode demo at http://localhost:5173
+npm --prefix web run dev # guest-mode demo at http://localhost:5173
 ```
 
 `--legacy-peer-deps` is needed because `@openzeppelin/confidential-contracts@0.5.3` declares `@fhevm/solidity@0.11.1`, while this project uses `@fhevm/solidity@0.14.9` for BSC testnet (chain 97) support through `ZamaMultiChainConfig`. The contracts compile and all tests pass with this combination.
 
 ## Test results (local, Dec 24, 2026)
 
-**69 / 69 passing**: 37 contract tests + 20 policy-model tests (both run by `hardhat test`, which reports 57 passing) + 12 web tests. Typechecks pass and the Vite production build succeeds. `npm test` runs everything.
+**88 / 88 passing**: 51 contract tests + 20 policy-model tests (both run by `hardhat test`, which reports 71 passing) + 17 web tests. Updated Dec 25, 2026 after the review fixes (approval binding, per-field ACL matrix, auditor rotation, role-view rendering). Typechecks pass and the Vite production build succeeds. `npm test` runs everything.
 
 ## Leakage report
 
@@ -90,14 +90,23 @@ npm run dev              # guest-mode demo at http://localhost:5173
 
 ## Honest limits
 
-- Not yet deployed on BSC testnet. FHE gas and latency on chain 97 are unmeasured. On the local mock, a veiled `pay` used about 3.3M to 3.6M gas, against about 0.1M to 0.2M for the plaintext baseline.
-- **Gas side channel:** on the local mock, settled outcomes used different amounts of gas (ALLOW about 3.59M, HOLD about 3.37M, BLOCK about 3.31M), mostly because an ALLOW performs a real token transfer. An observer who studies gas may infer whether a payment went through. Amounts and limits are not revealed by this. Whether the gap persists on BSC testnet still needs measuring.
+- Not yet deployed on BSC testnet. FHE gas and latency on chain 97 are unmeasured. On the local mock, a veiled `pay` used about 3.4M to 3.7M gas, against about 0.1M to 0.2M for the plaintext baseline.
+- **Gas side channel:** on the local mock, settled outcomes used different amounts of gas (ALLOW about 3.71M, HOLD about 3.48M, BLOCK about 3.42M in `reports/leakage-report.md`). Every outcome, including HOLD and BLOCK, calls the token's `confidentialTransfer` (with an encrypted zero when the policy fails), so the gap is not simply "a transfer happened"; it comes from data-dependent differences inside the confidential token and FHE operations. An observer who studies gas may be able to infer whether a payment went through. Amounts and limits are not revealed by this. A controlled live FHEVM gas comparison on BSC testnet is still to be measured.
 - Payee addresses, agent address, timing, nonces and number of attempts are public. A payee learns the amount it received.
 - Public-fact failures revert and are visible. Secret-dependent failures settle as encrypted zero.
-- A HOLD consumes the nonce. After approval, the agent signs a new request with the approved `requestId`.
+- A HOLD is final and consumes its nonce and requestId. To pay the invoice afterwards, the agent creates a new request with a fresh nonce and a fresh requestId; the principal approves that new requestId, and the agent then submits the new request referencing the approved `requestId`.
 - The `.ai4` name is a lookup anchor only (`agentId = keccak256(name)`); spending authority comes from the principal-set mandate. There is no on-chain `.ai4` resolver integration yet.
 - The agent is scripted. No language model is involved.
 - The web demo is an offline simulation. Its handles are illustrative placeholders, not FHE ciphertexts.
+
+## Threat model and auditor rotation
+
+- **Hidden:** the per-payment cap, daily cap, approval threshold, daily spend, vault balance, per-payee daily totals, requested and transferred amounts, the approved maximum amount, and the verdict are stored only as FHE ciphertexts. Policy failures settle as an encrypted zero, so no revert reason reveals a limit.
+- **Public:** the principal, agent and payee addresses, the `.ai4` name, timing, nonces, requestIds, request digests, the allowlist, expiry, revocation, public-fact reverts, the approved payee of an approval, and gas used.
+- **Who decrypts what:** the principal and the current auditor can decrypt the mandate values. The principal, the agent and the auditor can decrypt the verdict. The transferred amount is decryptable by the principal, the agent, the auditor and the receiving payee. On the local mock, the receiving payee can also decrypt its own per-payee daily total, which it can already derive from the amounts it received. The per-field ACL matrix is tested for ALLOW, HOLD and BLOCK in `test/VeiledMandate.test.ts`.
+- **Approvals:** a principal approval is bound to one requestId, one payee and an encrypted maximum amount. It does not apply to a different payee or to an amount above the maximum, and it never bypasses the hard limits.
+- **Auditor rotation is prospective.** `setAuditor` emits `AuditorUpdated`. A newly assigned auditor gets the five current mandate handles and access to receipts, per-payee totals and approvals created after the assignment; earlier receipts are not shared automatically. Removing or replacing an auditor stops grants on future handles, but **FHE ACL permissions cannot be revoked**: a former auditor keeps the ability to decrypt every handle it was granted while assigned. Values written later use new handles that the former auditor cannot decrypt, but anything already disclosed stays disclosed.
+- **Out of scope:** traffic analysis (timing, number of attempts), gas-pattern inference, and compromise of the principal's or agent's keys.
 
 ## Prior work
 
@@ -117,7 +126,7 @@ cp .env.example .env        # optional; fill DEPLOYER_PRIVATE_KEY with a TESTNET
 VEILED_NETWORK=bscTestnet DEPLOYER_PRIVATE_KEY="$DEPLOYER_PRIVATE_KEY" npx hardhat run scripts/deploy.ts
 ```
 
-Then run the testnet scenario runner, which mints USDCMock, wraps it into cUSDCMock, creates an encrypted mandate and sends real ALLOW, BLOCK and HOLD payments. It reads keys only from files outside the repo and writes `reports/bsc-testnet-deployment.json` with addresses, tx hashes, gas used and BscScan testnet links:
+Then run the testnet scenario runner, which mints USDCMock, wraps it into cUSDCMock, creates an encrypted mandate and sends real ALLOW, BLOCK and HOLD payments. It connects the vault to the Hardhat `bscTestnet` network (chain 97) and runs preflight checks (chain id, deployed bytecode, `vault.token()` equals the cUSDC address). It reads keys from `DEPLOYER_PRIVATE_KEY` or `DEPLOYER_KEY_FILE` (principal/deployer) and `AGENT_PRIVATE_KEY` or `AGENT_KEY_FILE` (agent; a fresh ephemeral key is generated if neither is set), never prints them, and writes `reports/bsc-testnet-deployment.json` with addresses, tx hashes, gas used and BscScan testnet links. The report separates verified on-chain transaction receipts from expected off-chain verdicts, which it does not decrypt or verify:
 
 ```bash
 VEILED_NETWORK=bscTestnet npx hardhat run scripts/testnet-scenarios.ts

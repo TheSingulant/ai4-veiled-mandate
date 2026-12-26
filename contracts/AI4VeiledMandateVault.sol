@@ -15,8 +15,8 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 ///         The agent submits EIP-712 signed payment requests with an encrypted amount. The vault
 ///         evaluates the mandate on ciphertexts and settles a failed policy check as an encrypted
 ///         zero instead of reverting, so neither revert data nor a public verdict leaks the secret
-///         limits. The verdict (ALLOW / HOLD / BLOCK) is itself an encrypted value that only the
-///         principal (and an optional auditor) can decrypt.
+///         limits. The verdict (ALLOW / HOLD / BLOCK) is itself an encrypted value that the
+///         principal, the agent (which learns its own outcome) and an optional auditor can decrypt.
 /// @dev    Reverts are reserved for facts that are already public: caller identity, signature,
 ///         nonce, request expiry, payee allowlist membership, mandate expiry and revocation.
 contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
@@ -84,7 +84,15 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
     mapping(bytes32 agentId => mapping(address payee => bool)) public payeeAllowed;
     mapping(bytes32 agentId => mapping(address payee => PayeeDay)) private _payeeDay;
     mapping(bytes32 agentId => mapping(uint256 nonce => bool)) public nonceUsed;
+    /// @dev True once the principal approved this requestId (see getApproval for the bound payee and max amount).
     mapping(bytes32 agentId => mapping(bytes32 requestId => bool)) public approvalGranted;
+    /// @notice A principal approval is bound to one requestId, one payee and an encrypted maximum amount.
+    struct RequestApproval {
+        address payee; // public, like every payee address
+        euint64 maxAmount; // encrypted; the approved request may move at most this amount
+        bool granted;
+    }
+    mapping(bytes32 agentId => mapping(bytes32 requestId => RequestApproval)) private _approvals;
     mapping(bytes32 requestId => Receipt) private _receipts;
     mapping(bytes32 agentId => bytes32[]) private _requestIds;
 
@@ -103,7 +111,9 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
     event AgentFunded(bytes32 indexed agentId, address indexed from, bytes32 amountHandle, bytes32 balanceHandle);
     event MandateRevoked(bytes32 indexed agentId);
     event MandateRestored(bytes32 indexed agentId);
-    event RequestApproved(bytes32 indexed agentId, bytes32 indexed requestId);
+    event RequestApproved(bytes32 indexed agentId, bytes32 indexed requestId, address indexed payee, bytes32 maxAmountHandle);
+    /// @notice The auditor address changed. FHE ACL grants are NOT revoked: see setAuditor.
+    event AuditorUpdated(bytes32 indexed agentId, address indexed previousAuditor, address indexed newAuditor);
     event PaymentDecided(
         bytes32 indexed requestId,
         bytes32 indexed agentId,
@@ -269,15 +279,46 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
         emit MandateRestored(agentId);
     }
 
-    /// @notice Pre-approves one specific requestId so it may exceed the encrypted approval threshold.
-    function approveRequest(bytes32 agentId, bytes32 requestId) external onlyPrincipal(agentId) {
+    /// @notice Pre-approves one specific requestId, bound to one payee and an encrypted maximum amount,
+    ///         so that request may exceed the encrypted approval threshold.
+    /// @dev    The override applies only when the submitted request pays the approved payee and its encrypted
+    ///         amount is <= the approved maximum. Otherwise the request is evaluated as if unapproved
+    ///         (HOLD above the threshold). The maximum stays encrypted; only the principal (and the current
+    ///         auditor) can decrypt it. Hard limits (per-payment cap, daily cap, balance, non-zero) are never bypassed.
+    ///         A HOLD is final: the held requestId is consumed, so the agent submits a NEW request with a
+    ///         fresh nonce and a fresh requestId, and the principal approves that new requestId.
+    ///         Calling again for the same requestId replaces the earlier approval.
+    function approveRequest(
+        bytes32 agentId,
+        bytes32 requestId,
+        address payee,
+        externalEuint64 encMaxAmount,
+        bytes calldata inputProof
+    ) external onlyPrincipal(agentId) {
+        if (payee == address(0)) revert InvalidPayee();
+        Mandate storage m = _mandates[agentId];
+        RequestApproval storage a = _approvals[agentId][requestId];
+        a.payee = payee;
+        a.maxAmount = FHE.fromExternal(encMaxAmount, inputProof);
+        a.granted = true;
         approvalGranted[agentId][requestId] = true;
-        emit RequestApproved(agentId, requestId);
+        FHE.allowThis(a.maxAmount);
+        FHE.allow(a.maxAmount, m.principal);
+        if (m.auditor != address(0)) FHE.allow(a.maxAmount, m.auditor);
+        emit RequestApproved(agentId, requestId, payee, FHE.toBytes32(a.maxAmount));
     }
 
-    /// @notice Grants (or rotates) read access for an auditor on the mandate's stored handles.
+    /// @notice Assigns, replaces or removes (address(0)) the optional auditor.
+    /// @dev    Prospective only. A newly assigned auditor is granted the five current mandate handles
+    ///         (per-payment cap, daily cap, approval threshold, spent today, balance) and is granted
+    ///         receipts, per-payee spend and approvals created AFTER the assignment. Earlier receipts are
+    ///         not shared automatically. Removing or replacing an auditor stops grants on future handles,
+    ///         but FHE ACL permissions cannot be revoked: a former auditor keeps the ability to decrypt
+    ///         every handle it was granted while assigned. Handles are replaced when values change, so
+    ///         later values are not readable by a removed auditor, but anything already disclosed stays disclosed.
     function setAuditor(bytes32 agentId, address auditor) external onlyPrincipal(agentId) {
         Mandate storage m = _mandates[agentId];
+        address previous = m.auditor;
         m.auditor = auditor;
         if (auditor != address(0)) {
             FHE.allow(m.perPaymentCap, auditor);
@@ -286,6 +327,7 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
             FHE.allow(m.spentToday, auditor);
             FHE.allow(m.balance, auditor);
         }
+        emit AuditorUpdated(agentId, previous, auditor);
     }
 
     /// @notice Principal withdraws up to the mandate's vault balance (encrypted; sends what is available).
@@ -368,7 +410,12 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
         ebool okBal = FHE.le(amount, m.balance);
         ebool withinThreshold =
             FHE.and(FHE.le(payeeNext, m.approvalThreshold), FHE.ge(payeeNext, payeePrev)); // ge guards wraparound
-        ebool approved = FHE.or(withinThreshold, FHE.asEbool(approvalGranted[agentId][requestId]));
+        // principal approval counts only for the approved payee and only up to the approved encrypted maximum
+        RequestApproval storage ap = _approvals[agentId][requestId];
+        bool boundToPayee = ap.granted && ap.payee == payee;
+        euint64 approvedMax = boundToPayee ? ap.maxAmount : FHE.asEuint64(0);
+        ebool approvalApplies = FHE.and(FHE.asEbool(boundToPayee), FHE.le(amount, approvedMax));
+        ebool approved = FHE.or(withinThreshold, approvalApplies);
 
         ebool hardOk = FHE.and(FHE.and(nonZero, okCap), FHE.and(okDaily, okBal));
         ebool ok = FHE.and(hardOk, approved);
@@ -456,6 +503,16 @@ contract AI4VeiledMandateVault is ZamaMultiChainConfig, EIP712 {
             revoked: m.revoked,
             exists: m.exists
         });
+    }
+
+    /// @notice Bound approval for a requestId: payee (public) and the encrypted maximum-amount handle.
+    function getApproval(bytes32 agentId, bytes32 requestId)
+        external
+        view
+        returns (address payee, bytes32 maxAmountHandle, bool granted)
+    {
+        RequestApproval storage a = _approvals[agentId][requestId];
+        return (a.payee, FHE.toBytes32(a.maxAmount), a.granted);
     }
 
     function payeeSpentTodayHandle(bytes32 agentId, address payee) external view returns (bytes32) {

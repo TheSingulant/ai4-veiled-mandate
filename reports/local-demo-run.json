@@ -1,6 +1,6 @@
 {
   "network": "Hardhat in-process chain 31337 with Zama FHEVM mock (offline)",
-  "generatedAt": "2026-12-24T20:21:07.252Z",
+  "generatedAt": "2026-12-26T05:53:53.513Z",
   "contracts": {
     "usdcMock": "0x5fbdb2315678afecb367f032d93f642f64180aa3",
     "cUSDCMock": "0xe7f1725e7734ce288f8367e1bb143e90bb3f0512",
@@ -16,11 +16,11 @@
       "balance": "820000000"
     },
     "veiled": {
-      "perPaymentCapHandle": "0xf3db09053066f5b9db48d4b9579e4ac8a98fc43975000000000000007a690500",
-      "dailyCapHandle": "0xb7c32e29dcf9abf2c9de6e0733a197dc3f81756333010000000000007a690500",
-      "approvalThresholdHandle": "0x0f5c5ec7031ed47c663d47f5f935a4203edc4fb0d9020000000000007a690500",
-      "spentTodayHandle": "0x5c343bf32d26c96f21c2491f7f109e06e7f56fbad8ff0000000000007a690500",
-      "balanceHandle": "0x4179cc5f747ea5b226cd458d02ee0ebe9eedfb40b3ff0000000000007a690500"
+      "perPaymentCapHandle": "0x9ef4c4d54befb8bbc9b5958d6d2269f6d0aa06bcfc000000000000007a690500",
+      "dailyCapHandle": "0x867dc8634929a5250ce34b44b0ddd042a895965a26010000000000007a690500",
+      "approvalThresholdHandle": "0x21dacd3802e4cf296b7c207c949e5fd3b9ecb2f0d9020000000000007a690500",
+      "spentTodayHandle": "0x33adb150a7338f99ba20bd963272e848170d1f078fff0000000000007a690500",
+      "balanceHandle": "0xfd06daca26586291bae53c60ba4aef7b6a67584d70ff0000000000007a690500"
     }
   },
   "rows": [
@@ -29,8 +29,8 @@
       "step": "Agent pays Vendor A 40",
       "plain": {
         "status": "SETTLED",
-        "tx": "0x22e1085678f0de50a3f24ca5771c331dd2e329d34a57b0d60e4e55f085f73ee0",
-        "gasUsed": "198129",
+        "tx": "0xb8cb018e203ed584900954693da604decb9721ec2b4447b241a108ae0efe6bc5",
+        "gasUsed": "198141",
         "verdict": "ALLOW",
         "transferred": "40000000",
         "publicView": {
@@ -43,15 +43,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0x8b3dd7ce89511f9c3f30b2516eb750d6b7f79fe1c427c8734d9d0655f8badf58",
-        "gasUsed": "3599314",
+        "tx": "0x873aa1f5bcd0d69791d81ce152a411a09dd530e33113553fc9736231d682f0c9",
+        "gasUsed": "3710706",
         "requestId": "0x6923c81a70610091bea9f1dbed1b3fd30bbc243705311375e5dd01675037a208",
         "verdict": "ALLOW",
         "transferred": "40000000",
         "publicView": {
-          "transferredHandle": "0xe706ddb47fc2693a4cc79b1d50b59adfe4ac8446baff0000000000007a690500",
-          "verdictHandle": "0x2b6d67e1b44d150c5703718add620f744141a13b9bff0000000000007a690200",
-          "requestDigest": "0xbc0e8188d84546234e0cbd701b92b9220ba264234a0ef1b7e9496f2d8aa91df4"
+          "transferredHandle": "0xd6c884172a5bf486c17c8d50d0a5d7667f056eb52aff0000000000007a690500",
+          "verdictHandle": "0x4abe631fda8e7483ee9096961c4b80d1c30168128cff0000000000007a690200",
+          "requestDigest": "0x01f56fcd4e3337b0238f0e049c4923b0ed5efb91bedadb596b4f8c65dec5d3e5"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false
@@ -62,8 +62,8 @@
       "step": "Agent pays Vendor A 150",
       "plain": {
         "status": "SETTLED",
-        "tx": "0x4268bab8f0fea70e33ccec6bbba109db3da621772bbaf5803934636650ca9172",
-        "gasUsed": "103085",
+        "tx": "0x9e575c5a8ff6c4352e44d9f819d4bab7dd58af78a98cf07e601bb81c0727de05",
+        "gasUsed": "103049",
         "verdict": "BLOCK",
         "transferred": "0",
         "publicView": {
@@ -76,15 +76,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0xa67917788fd6eeef77d84b187d83ffb096a62abbe17bac4edd0988a81619b88d",
-        "gasUsed": "3309963",
+        "tx": "0xf0e6cf1a64ff764ee1af636ca2ffb101b045b157694ce6a55db8d3107ae8f870",
+        "gasUsed": "3421426",
         "requestId": "0x6c367b8b836c96f5fd3a02dba59a38f5dc0b4a89114215ec2c624ace015b4eb0",
         "verdict": "BLOCK",
         "transferred": "0",
         "publicView": {
-          "transferredHandle": "0x046e5f5b990b96267b79cee25c8cd45d8252e37b5eff0000000000007a690500",
-          "verdictHandle": "0x1e1a1025d79026741a3778bb8cf4bc123d1bb70a9aff0000000000007a690200",
-          "requestDigest": "0x7e10c7c0b2bd176b5dfabf46f87dc2c5b4a46405f35cdbf20a6eb6a238d9cb9d"
+          "transferredHandle": "0xe45d7b1a8c6bd3d6717fb5463d4ecdcf336bc06942ff0000000000007a690500",
+          "verdictHandle": "0x7bf89aee9573207a493780be8810add7f034c45eafff0000000000007a690200",
+          "requestDigest": "0xfa26a88cc7577e51aec0575d2d68efee03b9f31a3f2fc58bec8576a8d7541a48"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false
@@ -95,8 +95,8 @@
       "step": "Agent pays Vendor B 30 (1/3)",
       "plain": {
         "status": "SETTLED",
-        "tx": "0xb9aafbaeeadbf9a9c02fb1930bf91676a51b49de5fcb041f894d80588ae1e5f1",
-        "gasUsed": "181077",
+        "tx": "0x4537034055053183e2ff4357b4f04f5fefca4601b9a83f2fb8c130e1ae5dba92",
+        "gasUsed": "181089",
         "verdict": "ALLOW",
         "transferred": "30000000",
         "publicView": {
@@ -109,15 +109,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0x65035425634c9007e6149d00125ca3881446fa06a29509106c9be344a6f86d30",
-        "gasUsed": "3582238",
+        "tx": "0xbc65167ffae5e18f2b75c6e0025514ad3bf17de70a09a8fbab17da52ed02df9c",
+        "gasUsed": "3693666",
         "requestId": "0xc244541b7e0c0ae593e58e359f1e4faa9017bebb8fbc3f38debfebc1c37f4632",
         "verdict": "ALLOW",
         "transferred": "30000000",
         "publicView": {
-          "transferredHandle": "0x59d9293b2265ca30a35532a5fb46285e9e98ed5e36ff0000000000007a690500",
-          "verdictHandle": "0x8061015543effa228d7469e8243aa6d18c88698de5ff0000000000007a690200",
-          "requestDigest": "0x0c1bc285d7dc565967baf0f1601c7aa962f767182e457a9d719ab2703e94887e"
+          "transferredHandle": "0x235eca2364aa99cfdfb627fab0f331f7ba70be01f0ff0000000000007a690500",
+          "verdictHandle": "0xb9f5e45572bd0a2b2625bc6912ea8e2f15e94ca0f9ff0000000000007a690200",
+          "requestDigest": "0x41980c2fd101fdc9c73738499352d95cc8d9034fe588dfa2a5c02ec8019a1372"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false
@@ -128,8 +128,8 @@
       "step": "Agent pays Vendor B 30 (2/3)",
       "plain": {
         "status": "SETTLED",
-        "tx": "0x69f35ede810819cd86ee97bbc9a7ca919bc136af382478279b602d8b55599b27",
-        "gasUsed": "126978",
+        "tx": "0x72b3bbe3c476ce3bbe5fee28004b8e1db7d2b6f6f2573b8155aff962e5029a6c",
+        "gasUsed": "126966",
         "verdict": "ALLOW",
         "transferred": "30000000",
         "publicView": {
@@ -142,15 +142,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0xd53a06e82d78d1402675fc96f83b7971461d5d3360c97ecfa7072a924d7e0a5c",
-        "gasUsed": "3508984",
+        "tx": "0xd09e762b6a00c7d27eae3efeb10754e33ea8aadf9b5ebb636ec9b67e238a1535",
+        "gasUsed": "3620423",
         "requestId": "0xdc7daeca714cc2b22d003509adf992ae4f9a426d93b280a3ae317b1466f24782",
         "verdict": "ALLOW",
         "transferred": "30000000",
         "publicView": {
-          "transferredHandle": "0xd48fec396fd9bea38a3d3619a1f55801f02f6bbeb0ff0000000000007a690500",
-          "verdictHandle": "0xdd8159deb3e2499e4c0b0757bbdeedf9b3924e7958ff0000000000007a690200",
-          "requestDigest": "0x4aa8769a26f01bf750b243bd5b4661968dc8893ec48f5492a03a9ad251590856"
+          "transferredHandle": "0x8d36922168b9a55d7d2029b376f67d3905559df90eff0000000000007a690500",
+          "verdictHandle": "0xac8e6df8fce42980068873617b49e024e9a7e95e93ff0000000000007a690200",
+          "requestDigest": "0x00fb24b12e8c8028f6603b828a7dbb6ce851a784645817f89da1e0fbbc393b8c"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false
@@ -161,7 +161,7 @@
       "step": "Agent pays Vendor B 30 (3/3)",
       "plain": {
         "status": "SETTLED",
-        "tx": "0x0c3512de1cf3957c6582e66785809123166df6ea0e264d32000012c91d4979f8",
+        "tx": "0xb72b37f927231b34d6cd8e752e7a273a7b4187900dd4efdfbad71ba740a9cca7",
         "gasUsed": "105559",
         "verdict": "HOLD",
         "transferred": "0",
@@ -175,15 +175,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0x1ec20121ff68a4ece57c5c406471bcb4a1356ac5dba32f5544c4e506e15893cf",
-        "gasUsed": "3369726",
+        "tx": "0x7b5006b9cfb15a62a15a085381d658bb66f0cbd9f7838b8e9c759b2b228c1c6a",
+        "gasUsed": "3481117",
         "requestId": "0x8c5f29c3cc1249953a962f37829d46adec14c32189b9c571828aadf5b1bc0fe2",
         "verdict": "HOLD",
         "transferred": "0",
         "publicView": {
-          "transferredHandle": "0xe9c9dc789a81a64d3703462797f08b7c9dddca9ff5ff0000000000007a690500",
-          "verdictHandle": "0xe5667595996961317c2b78a33df8e1d48d61cac41aff0000000000007a690200",
-          "requestDigest": "0x6b1d340107685a5ce711b1b57f511be8a2f34127f1679522d1afd1260957c48c"
+          "transferredHandle": "0xa2340c083f1a7d2c1c351d4039483945578beaf08cff0000000000007a690500",
+          "verdictHandle": "0x4624c66882dca8be557497124ef6447d2f75036a33ff0000000000007a690200",
+          "requestDigest": "0x74153b2f603bbac5177c8ef6e08df413a3b0e227069769c6ed32199c61e3fba9"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false
@@ -194,7 +194,7 @@
       "step": "Agent pays Vendor A 80 with principal approval",
       "plain": {
         "status": "SETTLED",
-        "tx": "0x78c5837d7a0afbf2f8e868419833fa54e7045a921626e77f1fc29d7fe96d4127",
+        "tx": "0x5b209f5bd194189bb25c0631cad4dbca8c3d18f029e044341eea16fc83d5f7a3",
         "gasUsed": "129181",
         "verdict": "ALLOW",
         "transferred": "80000000",
@@ -208,15 +208,15 @@
       },
       "veiled": {
         "status": "SETTLED",
-        "tx": "0xe7cf0223f9f87e3ec06160dda7ba09525d95082d57aad8c728f78f5209b5f35b",
-        "gasUsed": "3489070",
+        "tx": "0xa252fd56e25cddecf899f40131e9be8a96d1b43e9877150eb306539a1062c74e",
+        "gasUsed": "3634834",
         "requestId": "0x1b3cd4a81f459d82ccbb1a5c4cf92f0de4d6056dfc7e8960d9f66e5fd1352dd0",
         "verdict": "ALLOW",
         "transferred": "80000000",
         "publicView": {
-          "transferredHandle": "0x9d7784abcb773e88ebc36880d571ce6725e2a72d43ff0000000000007a690500",
-          "verdictHandle": "0x3ab9113cc289d7c5f72f73789cc26458debc296572ff0000000000007a690200",
-          "requestDigest": "0x2931eb6c96915fabdbb802c5765499ebff5b7e9eef00f3d61a61c20506da76ba"
+          "transferredHandle": "0x5f376bac790b692bf456e8365c60caf3cfebbbc5a6ff0000000000007a690500",
+          "verdictHandle": "0x7bc094f17cc1c8c4614dc8137da862fc402029b1c4ff0000000000007a690200",
+          "requestDigest": "0x5a1e7f58440ce1fc5531faf09b34de733df2e2e128cacaac39b8c95ed284a894"
         },
         "payeeCanDecryptReceived": true,
         "strangerCanDecrypt": false

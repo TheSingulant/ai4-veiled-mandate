@@ -10,9 +10,11 @@
  *
  *   VEILED_NETWORK=bscTestnet npx hardhat run scripts/testnet-scenarios.ts
  *
- * Keys are read from files OUTSIDE the repo and are never printed:
- *   DEPLOYER_KEY_FILE (default /workspace/.keys/bsc-testnet-deployer.json)  principal + deployer
- *   AGENT_KEY_FILE    (default /workspace/.keys/bsc-testnet-agent.json)     scripted agent; created on first run
+ * Keys are never printed and must never be committed. Provide them with standard env vars:
+ *   principal + deployer : DEPLOYER_PRIVATE_KEY (hex) or DEPLOYER_KEY_FILE (JSON {"privateKey": "0x..."} or raw hex, outside the repo)
+ *   scripted agent       : AGENT_PRIVATE_KEY (hex) or AGENT_KEY_FILE (same formats; created with a fresh test key if missing).
+ *                          If neither is set, a fresh ephemeral agent key is generated in memory for this run.
+ * There is no machine-specific default key path.
  * The deployer tops up the agent with a little tBNB for gas.
  * Writes reports/bsc-testnet-deployment.json. Testnet only. Do not run without the owner's approval.
  */
@@ -29,8 +31,8 @@ import { bscTestnet, sepolia } from '@fhevm/sdk/chains';
 
 const RPC = process.env.BSC_TESTNET_RPC_URL ?? 'https://data-seed-prebsc-1-s1.bnbchain.org:8545';
 const SEPOLIA_RPC = process.env.SEPOLIA_RPC_URL ?? 'https://ethereum-sepolia-rpc.publicnode.com';
-const DEPLOYER_KEY_FILE = process.env.DEPLOYER_KEY_FILE ?? '/workspace/.keys/bsc-testnet-deployer.json';
-const AGENT_KEY_FILE = process.env.AGENT_KEY_FILE ?? '/workspace/.keys/bsc-testnet-agent.json';
+const DEPLOYER_KEY_FILE = process.env.DEPLOYER_KEY_FILE;
+const AGENT_KEY_FILE = process.env.AGENT_KEY_FILE;
 const EXPLORER = 'https://testnet.bscscan.com';
 const UNIT = 1_000_000n; // 6 decimals
 const u = (n: number) => BigInt(n) * UNIT;
@@ -46,20 +48,46 @@ const wrapperAbi = [
   { type: 'function', name: 'setOperator', stateMutability: 'nonpayable', inputs: [{ name: 'operator', type: 'address' }, { name: 'until', type: 'uint48' }], outputs: [] },
 ] as const;
 
-function loadKey(path: string): Hex {
-  const j = JSON.parse(readFileSync(path, 'utf8')) as { privateKey?: string };
-  if (!j.privateKey) throw new Error('No privateKey field in ' + path);
-  return (j.privateKey.startsWith('0x') ? j.privateKey : '0x' + j.privateKey) as Hex;
+function normalizeKey(k: string, source: string): Hex {
+  const t = k.trim();
+  const hex = (t.startsWith('0x') ? t : '0x' + t) as Hex;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) throw new Error('Invalid private key from ' + source + ' (expected 32-byte hex)');
+  return hex;
 }
 
-if (!existsSync(AGENT_KEY_FILE)) {
-  const pk = generatePrivateKey();
-  writeFileSync(AGENT_KEY_FILE, JSON.stringify({ purpose: 'BSC testnet (chain 97) only scripted agent for AI4 Veiled Mandate.', chainId: 97, address: privateKeyToAccount(pk).address, privateKey: pk }, null, 2) + '\n', { mode: 0o600 });
-  chmodSync(AGENT_KEY_FILE, 0o600);
+function loadKeyFile(path: string): Hex {
+  const raw = readFileSync(path, 'utf8').trim();
+  if (raw.startsWith('{')) {
+    const j = JSON.parse(raw) as { privateKey?: string };
+    if (!j.privateKey) throw new Error('No privateKey field in ' + path);
+    return normalizeKey(j.privateKey, path);
+  }
+  return normalizeKey(raw, path);
 }
 
-const principal = privateKeyToAccount(loadKey(DEPLOYER_KEY_FILE));
-const agent = privateKeyToAccount(loadKey(AGENT_KEY_FILE));
+function loadDeployerKey(): Hex {
+  if (process.env.DEPLOYER_PRIVATE_KEY) return normalizeKey(process.env.DEPLOYER_PRIVATE_KEY, 'DEPLOYER_PRIVATE_KEY');
+  if (DEPLOYER_KEY_FILE) return loadKeyFile(DEPLOYER_KEY_FILE);
+  throw new Error('Set DEPLOYER_PRIVATE_KEY or DEPLOYER_KEY_FILE (key file outside the repo) before running the testnet scenarios.');
+}
+
+function loadAgentKey(): Hex {
+  if (process.env.AGENT_PRIVATE_KEY) return normalizeKey(process.env.AGENT_PRIVATE_KEY, 'AGENT_PRIVATE_KEY');
+  if (AGENT_KEY_FILE) {
+    if (!existsSync(AGENT_KEY_FILE)) {
+      const pk = generatePrivateKey();
+      writeFileSync(AGENT_KEY_FILE, JSON.stringify({ purpose: 'BSC testnet (chain 97) only scripted agent for AI4 Veiled Mandate.', chainId: 97, address: privateKeyToAccount(pk).address, privateKey: pk }, null, 2) + '\n', { mode: 0o600 });
+      chmodSync(AGENT_KEY_FILE, 0o600);
+      console.log('Created a fresh testnet-only agent key file at AGENT_KEY_FILE');
+    }
+    return loadKeyFile(AGENT_KEY_FILE);
+  }
+  console.log('No AGENT_PRIVATE_KEY or AGENT_KEY_FILE set: using a fresh ephemeral agent key for this run (not saved).');
+  return generatePrivateKey();
+}
+
+const principal = privateKeyToAccount(loadDeployerKey());
+const agent = privateKeyToAccount(loadAgentKey());
 
 const dep = JSON.parse(readFileSync('deployments/97.json', 'utf8')) as {
   chainId: number; usdcMock: Address; cUSDC: Address; veiledMandateVault: Address; plainMandateVault: Address;
@@ -67,12 +95,29 @@ const dep = JSON.parse(readFileSync('deployments/97.json', 'utf8')) as {
 };
 if (dep.chainId !== 97) throw new Error('deployments/97.json is not a chain 97 deployment');
 
-const connection = await network.create('hardhatMainnet');
-const vault = (await connection.viem.getContractAt('AI4VeiledMandateVault', dep.veiledMandateVault)) as any;
+// One chain-97 execution context: the Hardhat bscTestnet connection (reads + writes) and the viem public client share the same RPC.
+const connection = await network.create('bscTestnet');
 const pc = createPublicClient({ chain: viemBsc, transport: http(RPC) });
+const principalWallet = createWalletClient({ account: principal, chain: viemBsc, transport: http(RPC) }) as any;
+// `as any`: Hardhat's generated contract type drops read/write when explicit clients are passed (same as the original runner).
+const vault = (await connection.viem.getContractAt('AI4VeiledMandateVault', dep.veiledMandateVault, {
+  client: { public: pc as any, wallet: principalWallet },
+})) as any;
 const chainId = await pc.getChainId();
 if (chainId !== 97) throw new Error('RPC is chain ' + chainId + ', expected 97');
-const principalWallet = createWalletClient({ account: principal, chain: viemBsc, transport: http(RPC) }) as any;
+const hardhatChainId = await (await connection.viem.getPublicClient()).getChainId();
+if (hardhatChainId !== 97) throw new Error('Hardhat bscTestnet connection is chain ' + hardhatChainId + ', expected 97');
+
+// ---- preflight: deployed bytecode and token wiring
+for (const [label, addr] of [['veiledMandateVault', dep.veiledMandateVault], ['cUSDC', dep.cUSDC], ['usdcMock', dep.usdcMock]] as const) {
+  const code = await pc.getCode({ address: addr });
+  if (!code || code === '0x') throw new Error(label + ' at ' + addr + ' has no bytecode on chain 97');
+}
+const vaultToken = (await vault.read.token()) as Address;
+if (vaultToken.toLowerCase() !== dep.cUSDC.toLowerCase()) {
+  throw new Error('Vault token() is ' + vaultToken + ', expected cUSDC ' + dep.cUSDC);
+}
+console.log('Preflight OK: chain 97, vault bytecode present, vault.token() = ' + vaultToken);
 
 const bal = await pc.getBalance({ address: principal.address });
 console.log('Deployer/principal ' + principal.address + ' balance ' + formatEther(bal) + ' tBNB; agent ' + agent.address);
@@ -83,12 +128,33 @@ await initFhevmRuntime();
 const sep = createPublicClient({ chain: viemSepolia, transport: http(SEPOLIA_RPC) });
 const fhe = createFhevmClient({ publicClient: pc as any, chain: bscTestnet, options: { keyVerification: { chain: sepolia, client: sep as any } } });
 
-type Step = { step: string; scenario?: string; expected?: string; from: Address; to: Address | null; txHash: Hex; blockNumber: string; gasUsed: string; status: string; bscscan: string; receipt?: Record<string, unknown> };
+type OnChainReceipt = { verified: true; status: string; blockNumber: string; gasUsed: string; to: Address | null };
+type Step = {
+  step: string;
+  scenario?: string;
+  from: Address;
+  to: Address | null;
+  txHash: Hex;
+  blockNumber: string;
+  gasUsed: string;
+  status: string;
+  bscscan: string;
+  /** Verified from the transaction receipt returned by the chain-97 RPC. */
+  onChainReceipt: OnChainReceipt;
+  /** Off-chain expectation only; NOT verified by this runner. */
+  expectedOffChainOutcome?: { verdict: string; verified: false };
+  /** Encrypted verdict / transferred amount are not decrypted here, so the confidential outcome is unverified. */
+  verifiedConfidentialOutcome?: null;
+  receipt?: Record<string, unknown>;
+};
 const steps: Step[] = [];
 
 async function send(step: string, from: Address, hash: Hex): Promise<void> {
   const r = await pc.waitForTransactionReceipt({ hash });
-  steps.push({ step, from, to: r.to, txHash: hash, blockNumber: r.blockNumber.toString(), gasUsed: r.gasUsed.toString(), status: r.status, bscscan: EXPLORER + '/tx/' + hash });
+  steps.push({
+    step, from, to: r.to, txHash: hash, blockNumber: r.blockNumber.toString(), gasUsed: r.gasUsed.toString(), status: r.status, bscscan: EXPLORER + '/tx/' + hash,
+    onChainReceipt: { verified: true, status: r.status, blockNumber: r.blockNumber.toString(), gasUsed: r.gasUsed.toString(), to: r.to },
+  });
   console.log(step + ': ' + r.status + ' gas=' + r.gasUsed + ' ' + EXPLORER + '/tx/' + hash);
   if (r.status !== 'success') throw new Error(step + ' reverted');
 }
@@ -157,8 +223,11 @@ async function pay(scenario: string, expected: string, amount: bigint, payee: Ad
   const ev = parseEventLogs({ abi: vault.abi, logs: r.logs, eventName: 'PaymentDecided' })[0] as any;
   const step = scenario + ': agent pays ' + Number(amount) / 1e6 + ' cUSDC';
   steps.push({
-    step, scenario, expected, from: agent.address, to: r.to,
+    step, scenario, from: agent.address, to: r.to,
     txHash: hash, blockNumber: r.blockNumber.toString(), gasUsed: r.gasUsed.toString(), status: r.status, bscscan: EXPLORER + '/tx/' + hash,
+    onChainReceipt: { verified: true, status: r.status, blockNumber: r.blockNumber.toString(), gasUsed: r.gasUsed.toString(), to: r.to },
+    expectedOffChainOutcome: { verdict: expected, verified: false },
+    verifiedConfidentialOutcome: null,
     receipt: { requestId: req.requestId, transferredHandle: rc.transferredHandle, verdictHandle: rc.verdictHandle, requestDigest: rc.requestDigest, eventEmitted: Boolean(ev) },
   });
   console.log(step + ' [expected ' + expected + ']: ' + r.status + ' gas=' + r.gasUsed + ' ' + EXPLORER + '/tx/' + hash);
@@ -197,8 +266,12 @@ const out = {
   },
   scenarioGasUsed: Object.fromEntries(payments.map((p) => [p.scenario!, p.gasUsed])),
   steps,
+  evidence: {
+    verifiedOnChain: 'Each step.onChainReceipt comes from the transaction receipt on BSC testnet (chain 97): inclusion, status, block and gas used.',
+    notVerified: 'expectedOffChainOutcome is the verdict the scenario is designed to produce. ALLOW, HOLD and BLOCK all settle as successful transactions, so status "success" does not prove the verdict. The encrypted verdict and transferred amount were not decrypted by this runner (verifiedConfidentialOutcome = null); authorized decryption by the principal/agent is still required to verify outcomes.',
+  },
   notes: [
-    'Verdicts are stored encrypted on-chain; "expected" is the outcome the scenario is designed to produce.',
+    'Verdicts are stored encrypted on-chain; "expectedOffChainOutcome" is the outcome the scenario is designed to produce, not a verified result.',
     'The scripted agent is a test key; no language model is involved.',
   ],
 };

@@ -147,12 +147,18 @@ async function outcome(ctx: Ctx, requestId: Hex, who: Wallet = ctx.principal) {
   return { transferred: BigInt(transferred), verdict: Number(verdict), r };
 }
 
+/// Principal approves requestId, bound to one payee and an encrypted maximum amount.
+async function approve(ctx: Ctx, requestId: Hex, payee: Address, maxAmount: bigint) {
+  const e = await encryptFor(ctx, [maxAmount], ctx.principal);
+  await ctx.vault.write.approveRequest([AGENT_ID, requestId, payee, e.handles[0], e.proof]);
+}
+
 /// Five principal-approved 50 payments alternating vendors = 250 = the daily cap.
 async function fillDailyCap(ctx: Ctx) {
   const seq = [ctx.vendor, ctx.vendor2, ctx.vendor, ctx.vendor2, ctx.vendor];
   for (const payee of seq) {
     const requestId = keccak256(toHex(`fill-${counter + 1}`));
-    await ctx.vault.write.approveRequest([AGENT_ID, requestId]);
+    await approve(ctx, requestId, payee.account.address, u(50));
     const p = await pay(ctx, u(50), { payee: payee.account.address, requestId });
     assert.equal((await outcome(ctx, p.req.requestId)).verdict, ALLOW);
   }
@@ -237,7 +243,9 @@ void describe('AI4VeiledMandateVault: encrypted mandate setup', async function (
     await assert.rejects(ctx.vault.write.setLimits([AGENT_ID, lim.handles[0], lim.handles[1], lim.handles[2], lim.proof], asStranger));
     await assert.rejects(ctx.vault.write.fundAgent([AGENT_ID, lim.handles[0], lim.proof], asStranger));
     await assert.rejects(ctx.vault.write.revoke([AGENT_ID], asStranger));
-    await assert.rejects(ctx.vault.write.approveRequest([AGENT_ID, keccak256(toHex('x'))], asStranger));
+    await assert.rejects(
+      ctx.vault.write.approveRequest([AGENT_ID, keccak256(toHex('x')), ctx.vendor.account.address, lim.handles[0], lim.proof], asStranger),
+    );
     await assert.rejects(ctx.vault.write.setPayeeAllowed([AGENT_ID, ctx.stranger.account.address, true], asStranger));
   });
 });
@@ -300,7 +308,7 @@ void describe('AI4VeiledMandateVault: encrypted enforcement and verdicts', async
 
   void it('principal approval override lets a held-class request through', async () => {
     const requestId = keccak256(toHex('approved-large-invoice'));
-    await ctx.vault.write.approveRequest([AGENT_ID, requestId]);
+    await approve(ctx, requestId, ctx.vendor.account.address, u(80));
     const p = await pay(ctx, u(80), { requestId });
     const o = await outcome(ctx, p.req.requestId);
     assert.equal(o.verdict, ALLOW);
@@ -309,7 +317,7 @@ void describe('AI4VeiledMandateVault: encrypted enforcement and verdicts', async
 
   void it('approval override does not bypass the per-payment cap', async () => {
     const requestId = keccak256(toHex('approved-over-cap'));
-    await ctx.vault.write.approveRequest([AGENT_ID, requestId]);
+    await approve(ctx, requestId, ctx.vendor.account.address, u(150));
     const p = await pay(ctx, u(150), { requestId });
     assert.equal((await outcome(ctx, p.req.requestId)).verdict, BLOCK);
   });
@@ -566,6 +574,227 @@ async function setupPlain(ctx: Ctx) {
   await ctx.plain.write.setPayeeAllowed([AGENT_ID, ctx.vendor2.account.address, true]);
   await ctx.plain.write.fundAgent([AGENT_ID, u(1000)]);
 }
+
+void describe('AI4VeiledMandateVault: principal approval is bound to payee and encrypted maximum', async function () {
+  let ctx: Ctx;
+  beforeEach(async () => {
+    ctx = await networkHelpers.loadFixture(deployFixture);
+    await setupMandate(ctx, { auditor: ctx.auditor.account.address });
+  });
+
+  void it('HOLD is final: the held requestId is consumed, and a NEW approved requestId settles the invoice', async () => {
+    const held = await pay(ctx, u(80));
+    assert.equal((await outcome(ctx, held.req.requestId)).verdict, HOLD);
+    // approving the consumed requestId cannot replay it
+    await approve(ctx, held.req.requestId, ctx.vendor.account.address, u(80));
+    await assert.rejects(pay(ctx, u(80), { requestId: held.req.requestId }));
+    // the agent submits a new request (fresh nonce + fresh requestId) that the principal approved
+    const replacementId = keccak256(toHex('replacement-for-held-invoice'));
+    await approve(ctx, replacementId, ctx.vendor.account.address, u(80));
+    const retry = await pay(ctx, u(80), { requestId: replacementId });
+    const o = await outcome(ctx, retry.req.requestId);
+    assert.equal(o.verdict, ALLOW);
+    assert.equal(o.transferred, u(80));
+  });
+
+  void it('an approval for Vendor A cannot be used to pay Vendor B', async () => {
+    const requestId = keccak256(toHex('bound-to-vendor-a'));
+    await approve(ctx, requestId, ctx.vendor.account.address, u(80));
+    const p = await pay(ctx, u(80), { payee: ctx.vendor2.account.address, requestId });
+    const o = await outcome(ctx, p.req.requestId);
+    assert.equal(o.verdict, HOLD);
+    assert.equal(o.transferred, 0n);
+    assert.equal(await tokenBalance(ctx, ctx.vendor2.account.address, ctx.vendor2), 0n);
+  });
+
+  void it('an approval cannot be used to pay more than the approved encrypted maximum', async () => {
+    const requestId = keccak256(toHex('bound-max-70'));
+    await approve(ctx, requestId, ctx.vendor.account.address, u(70));
+    const p = await pay(ctx, u(90), { requestId }); // same vendor, above the approved max, above the 60 threshold
+    const o = await outcome(ctx, p.req.requestId);
+    assert.equal(o.verdict, HOLD);
+    assert.equal(o.transferred, 0n);
+  });
+
+  void it('an approval applies at exactly the approved maximum, and for a lower amount', async () => {
+    const exact = keccak256(toHex('bound-exact'));
+    await approve(ctx, exact, ctx.vendor.account.address, u(80));
+    const p1 = await pay(ctx, u(80), { requestId: exact });
+    assert.equal((await outcome(ctx, p1.req.requestId)).verdict, ALLOW);
+    const lower = keccak256(toHex('bound-lower'));
+    await approve(ctx, lower, ctx.vendor2.account.address, u(95));
+    const p2 = await pay(ctx, u(75), { payee: ctx.vendor2.account.address, requestId: lower });
+    assert.equal((await outcome(ctx, p2.req.requestId)).verdict, ALLOW);
+  });
+
+  void it('a mismatched approval does not block a payment that is within the threshold anyway', async () => {
+    const requestId = keccak256(toHex('bound-mismatch-small'));
+    await approve(ctx, requestId, ctx.vendor2.account.address, u(50));
+    const p = await pay(ctx, u(40), { requestId }); // Vendor A, 40 <= threshold 60
+    assert.equal((await outcome(ctx, p.req.requestId)).verdict, ALLOW);
+  });
+
+  void it('the approved maximum stays encrypted: principal and auditor decrypt it, agent, payee and stranger cannot', async () => {
+    const requestId = keccak256(toHex('bound-acl'));
+    await approve(ctx, requestId, ctx.vendor.account.address, u(80));
+    const [payee, maxHandle, granted] = await ctx.vault.read.getApproval([AGENT_ID, requestId]);
+    assert.equal(payee.toLowerCase(), ctx.vendor.account.address.toLowerCase());
+    assert.equal(granted, true);
+    const d = (who: Wallet) =>
+      fhevm.helpers.decryptUint64({ euint64: maxHandle, contractAddress: ctx.vault.address, userAddress: who.account.address });
+    assert.equal(BigInt(await d(ctx.principal)), u(80));
+    assert.equal(BigInt(await d(ctx.auditor)), u(80));
+    for (const who of [ctx.agent, ctx.vendor, ctx.vendor2, ctx.stranger]) await assert.rejects(d(who));
+    assert.equal(await ctx.vault.read.approvalGranted([AGENT_ID, requestId]), true);
+  });
+
+  void it('RequestApproved logs the payee and the max-amount handle, never the cleartext maximum', async () => {
+    const requestId = keccak256(toHex('bound-event'));
+    await approve(ctx, requestId, ctx.vendor.account.address, u(80));
+    const logs = (await publicClient.getContractEvents({
+      address: ctx.vault.address, abi: ctx.vault.abi, eventName: 'RequestApproved', fromBlock: 0n,
+    })) as any[];
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].args.payee.toLowerCase(), ctx.vendor.account.address.toLowerCase());
+    assert.ok(!logs[0].data.toLowerCase().includes(u(80).toString(16).padStart(64, '0')), 'clear max leaked');
+  });
+
+  void it('only the principal can approve, and the zero payee is rejected', async () => {
+    const e = await encryptFor(ctx, [u(80)], ctx.agent);
+    await assert.rejects(
+      ctx.vault.write.approveRequest([AGENT_ID, keccak256(toHex('agent-approve')), ctx.vendor.account.address, e.handles[0], e.proof], {
+        account: ctx.agent.account,
+      }),
+    );
+    const pe = await encryptFor(ctx, [u(80)], ctx.principal);
+    await assert.rejects(
+      ctx.vault.write.approveRequest([AGENT_ID, keccak256(toHex('zero-payee')), zeroAddress, pe.handles[0], pe.proof]),
+    );
+  });
+});
+
+void describe('AI4VeiledMandateVault: per-field ACL matrix', async function () {
+  let ctx: Ctx;
+  beforeEach(async () => {
+    ctx = await networkHelpers.loadFixture(deployFixture);
+    await setupMandate(ctx, { auditor: ctx.auditor.account.address });
+  });
+
+  const can64 = async (ctx: Ctx, h: Hex, who: Wallet) => {
+    try {
+      await fhevm.helpers.decryptUint64({ euint64: h, contractAddress: ctx.vault.address, userAddress: who.account.address });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const can8 = async (ctx: Ctx, h: Hex, who: Wallet) => {
+    try {
+      await fhevm.helpers.decryptUint8({ euint8: h, contractAddress: ctx.vault.address, userAddress: who.account.address });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  for (const [label, amount] of [['ALLOW', 40], ['HOLD', 80], ['BLOCK', 150]] as const) {
+    void it(`${label}: every encrypted field grants exactly the documented roles`, async () => {
+      const p = await pay(ctx, u(amount));
+      const m = await ctx.vault.read.getMandate([AGENT_ID]);
+      const r = await ctx.vault.read.getReceipt([p.req.requestId]);
+      const payeeSpent = (await ctx.vault.read.payeeSpentTodayHandle([AGENT_ID, ctx.vendor.account.address])) as Hex;
+      const roles: [string, Wallet][] = [
+        ['principal', ctx.principal],
+        ['agent', ctx.agent],
+        ['recipient', ctx.vendor],
+        ['otherVendor', ctx.vendor2],
+        ['auditor', ctx.auditor],
+        ['stranger', ctx.stranger],
+      ];
+      // sanity: handles exist, so a denial is an ACL denial and not an empty handle
+      for (const h of [m.perPaymentCapHandle, m.dailyCapHandle, m.approvalThresholdHandle, m.balanceHandle, m.spentTodayHandle, payeeSpent, r.transferredHandle, r.verdictHandle]) {
+        assert.notEqual(h, '0x' + '00'.repeat(32));
+      }
+      const principalAuditor = { principal: true, agent: false, recipient: false, otherVendor: false, auditor: true, stranger: false };
+      const fields: [string, Hex, Record<string, boolean>, boolean][] = [
+        ['perPaymentCap', m.perPaymentCapHandle, principalAuditor, false],
+        ['dailyCap', m.dailyCapHandle, principalAuditor, false],
+        ['approvalThreshold', m.approvalThresholdHandle, principalAuditor, false],
+        ['balance', m.balanceHandle, principalAuditor, false],
+        ['spentToday', m.spentTodayHandle, principalAuditor, false],
+        // observed on the local mock: the recipient can also decrypt its OWN per-payee cumulative total
+        // (it already learns each amount it received); other vendors, the agent and strangers cannot.
+        ['payeeSpentToday', payeeSpent, { ...principalAuditor, recipient: true }, false],
+        ['transferred', r.transferredHandle, { principal: true, agent: true, recipient: true, otherVendor: false, auditor: true, stranger: false }, false],
+        ['verdict', r.verdictHandle, { principal: true, agent: true, recipient: false, otherVendor: false, auditor: true, stranger: false }, true],
+      ];
+      const failures: string[] = [];
+      for (const [field, h, expected, is8] of fields) {
+        for (const [role, who] of roles) {
+          const got = is8 ? await can8(ctx, h, who) : await can64(ctx, h, who);
+          if (got !== expected[role]) failures.push(`${field}/${role}: expected ${expected[role] ? 'allow' : 'deny'}, got ${got ? 'allow' : 'deny'}`);
+        }
+      }
+      assert.deepEqual(failures, []);
+    });
+  }
+});
+
+void describe('AI4VeiledMandateVault: auditor rotation is prospective and ACL grants are not revoked', async function () {
+  let ctx: Ctx;
+  beforeEach(async () => {
+    ctx = await networkHelpers.loadFixture(deployFixture);
+    await setupMandate(ctx); // no auditor at creation
+  });
+
+  void it('emits AuditorUpdated and grants the new auditor current mandate handles, but not earlier receipts', async () => {
+    const early = await pay(ctx, u(40));
+    const hash = await ctx.vault.write.setAuditor([AGENT_ID, ctx.auditor.account.address]);
+    const rc = await publicClient.waitForTransactionReceipt({ hash });
+    // the ACL host contract can echo identically named events; count only logs emitted by the vault
+    const vaultLogs = rc.logs.filter((l) => l.address.toLowerCase() === ctx.vault.address.toLowerCase());
+    const ev = parseEventLogs({ abi: ctx.vault.abi, logs: vaultLogs, eventName: 'AuditorUpdated' }) as any[];
+    assert.equal(ev.length, 1);
+    assert.equal(ev[0].args.previousAuditor, zeroAddress);
+    assert.equal(ev[0].args.newAuditor.toLowerCase(), ctx.auditor.account.address.toLowerCase());
+    const s = await mandateState(ctx, ctx.auditor);
+    assert.equal(s.dailyCap, u(250));
+    await assert.rejects(outcome(ctx, early.req.requestId, ctx.auditor));
+    const later = await pay(ctx, u(30)); // same vendor: 40 + 30 crosses the 60 threshold, so HOLD
+    const lo = await outcome(ctx, later.req.requestId, ctx.auditor);
+    assert.equal(lo.verdict, HOLD);
+    assert.equal(lo.transferred, 0n);
+  });
+
+  void it('removing the auditor stops grants on new handles, but handles granted earlier stay decryptable', async () => {
+    await ctx.vault.write.setAuditor([AGENT_ID, ctx.auditor.account.address]);
+    const during = await pay(ctx, u(40));
+    assert.equal((await outcome(ctx, during.req.requestId, ctx.auditor)).verdict, ALLOW);
+    const before = await ctx.vault.read.getMandate([AGENT_ID]);
+    const hash = await ctx.vault.write.setAuditor([AGENT_ID, zeroAddress]);
+    const rc = await publicClient.waitForTransactionReceipt({ hash });
+    const ev = parseEventLogs({ abi: ctx.vault.abi, logs: rc.logs, eventName: 'AuditorUpdated' }) as any[];
+    assert.equal(ev[0].args.previousAuditor.toLowerCase(), ctx.auditor.account.address.toLowerCase());
+    assert.equal(ev[0].args.newAuditor, zeroAddress);
+    const after = await pay(ctx, u(30));
+    await assert.rejects(outcome(ctx, after.req.requestId, ctx.auditor));
+    // documented limitation: FHE ACL grants are not revoked
+    const old = await outcome(ctx, during.req.requestId, ctx.auditor);
+    assert.equal(old.verdict, ALLOW);
+    const oldBal = await fhevm.helpers.decryptUint64({
+      euint64: before.balanceHandle, contractAddress: ctx.vault.address, userAddress: ctx.auditor.account.address,
+    });
+    assert.equal(BigInt(oldBal), u(960));
+    const now = await ctx.vault.read.getMandate([AGENT_ID]);
+    await assert.rejects(
+      fhevm.helpers.decryptUint64({ euint64: now.balanceHandle, contractAddress: ctx.vault.address, userAddress: ctx.auditor.account.address }),
+    );
+  });
+
+  void it('only the principal can change the auditor', async () => {
+    await assert.rejects(ctx.vault.write.setAuditor([AGENT_ID, ctx.stranger.account.address], { account: ctx.stranger.account }));
+  });
+});
 
 void describe('PlainMandateVault baseline: same verdicts, but everything is public', async function () {
   let ctx: Ctx;

@@ -72,10 +72,11 @@ export const SCENARIOS: Scenario[] = [
     id: 'approval',
     title: 'Principal approval · 80 invoice',
     group: 'policy',
-    summary: 'An 80 invoice is above the 60 approval threshold. Without approval it is HOLD; after the principal approves that exact requestId it is ALLOW.',
+    summary:
+      'An 80 invoice is above the 60 approval threshold, so it settles as HOLD. A HOLD is final and consumes its requestId. The principal then approves a new requestId (bound to Vendor B and an encrypted maximum), and the agent submits a new request referencing that approved requestId: ALLOW.',
     steps: [
       { kind: 'pay', label: 'Agent pays Vendor B 80 (no approval)', amount: u(80), payee: VENDOR_B },
-      { kind: 'pay', label: 'Principal approves requestId; agent resubmits 80', amount: u(80), payee: VENDOR_B, approve: true },
+      { kind: 'pay', label: 'Principal approves a new requestId; agent submits a new 80 request referencing it', amount: u(80), payee: VENDOR_B, approve: true },
     ],
   },
   {

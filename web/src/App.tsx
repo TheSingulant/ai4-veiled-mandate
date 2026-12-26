@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { fmt } from '../../shared/mandate-policy';
-import { DEMO_FUNDING, DEMO_MANDATE, SCENARIOS, type TimelineRow, demoHandle, runScenario } from './scenarios';
+import { DEMO_FUNDING, DEMO_MANDATE, SCENARIOS, VENDOR_A, VENDOR_B, type TimelineRow, demoHandle, runScenario } from './scenarios';
 
 type Role = 'observer' | 'payee' | 'agent' | 'principal';
+type PayeeView = typeof VENDOR_A | typeof VENDOR_B;
 
 const ROLES: { id: Role; label: string; hint: string }[] = [
   { id: 'observer', label: 'Public observer', hint: 'Anyone reading BNB Chain: sees handles only' },
@@ -32,7 +33,7 @@ function PlainCell({ row }: { row: TimelineRow }) {
   );
 }
 
-function VeiledCell({ row, role, scenarioId }: { row: TimelineRow; role: Role; scenarioId: string }) {
+function VeiledCell({ row, role, scenarioId, payeeView }: { row: TimelineRow; role: Role; scenarioId: string; payeeView: PayeeView }) {
   if (!row.decision) return <span className="muted">{row.note}</span>;
   const d = row.decision;
   if (d.status === 'REJECTED') return <span className="mono">reverted: {d.rejection} (public fact)</span>;
@@ -43,13 +44,22 @@ function VeiledCell({ row, role, scenarioId }: { row: TimelineRow; role: Role; s
     </span>
   );
   if (role === 'observer') return <>{handles} <span className="enc">encrypted</span></>;
-  if (role === 'payee')
+  if (role === 'payee') {
+    const isRecipient = row.payee === payeeView;
     return (
       <>
-        {handles} <span className="open">payee decrypts received: {fmt(d.transferred)}</span>{' '}
+        {handles}{' '}
+        {isRecipient ? (
+          <span className="open">
+            {payeeView === VENDOR_A ? 'Vendor A' : 'Vendor B'} decrypts received: {fmt(d.transferred)}
+          </span>
+        ) : (
+          <span className="enc">paid to {row.payee ?? 'another payee'}: received amount encrypted for this vendor</span>
+        )}{' '}
         <span className="enc">verdict, limits, budget: encrypted</span>
       </>
     );
+  }
   if (role === 'agent')
     return (
       <>
@@ -60,17 +70,21 @@ function VeiledCell({ row, role, scenarioId }: { row: TimelineRow; role: Role; s
   return (
     <>
       <span className="open">
-        principal decrypts: {d.verdict} · requested {fmt(row.amount!)} · sent {fmt(d.transferred)} · spent today{' '}
-        {fmt(row.spentTodayAfter)} · balance {fmt(row.balanceAfter)}
+        principal decrypts receipt: {d.verdict} · sent {fmt(d.transferred)} · spent today {fmt(row.spentTodayAfter)} · balance{' '}
+        {fmt(row.balanceAfter)}
       </span>
-      <div className="muted small">{d.privateReason}</div>
+      <div className="muted small">
+        Demo input known to this simulation (the on-chain receipt does not store the requested amount): requested {fmt(row.amount!)}
+      </div>
+      <div className="muted small">Simulation-only explanation derived from known demo inputs; not an on-chain decrypted reason: {d.privateReason}</div>
     </>
   );
 }
 
-export default function App() {
-  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
-  const [role, setRole] = useState<Role>('observer');
+export default function App({ initialScenarioId, initialRole, initialPayeeView }: { initialScenarioId?: string; initialRole?: Role; initialPayeeView?: PayeeView } = {}) {
+  const [scenarioId, setScenarioId] = useState(initialScenarioId ?? SCENARIOS[0].id);
+  const [role, setRole] = useState<Role>(initialRole ?? 'observer');
+  const [payeeView, setPayeeView] = useState<PayeeView>(initialPayeeView ?? VENDOR_A);
   const scenario = SCENARIOS.find((s) => s.id === scenarioId)!;
   const timeline = useMemo(() => runScenario(scenario), [scenario]);
   const last = [...timeline.rows].reverse().find((r) => r.decision);
@@ -160,15 +174,34 @@ export default function App() {
                     <VerdictBadge row={r} />
                   )}
                 </div>
-                <VeiledCell row={r} role={role} scenarioId={scenario.id} />
+                <VeiledCell row={r} role={role} scenarioId={scenario.id} payeeView={payeeView} />
               </div>
             ))}
           </div>
         </div>
+        {role === 'payee' && (
+          <div className="roles">
+            <span className="muted">Payee view as:</span>
+            {([VENDOR_A, VENDOR_B] as PayeeView[]).map((v) => (
+              <button key={v} className={`role ${v === payeeView ? 'active' : ''}`} onClick={() => setPayeeView(v)}>
+                {v}
+              </button>
+            ))}
+            <span className="muted small">A vendor decrypts only the amounts it received; other vendors' amounts stay encrypted.</span>
+          </div>
+        )}
         {last?.decision && (
           <p className="muted small">
-            Last decision: {last.decision.status === 'REJECTED' ? `REJECTED (${last.decision.rejection})` : last.decision.verdict}. Both vaults
-            apply the same rules; only visibility differs.
+            {last.decision.status === 'REJECTED' ? (
+              <>
+                Last decision: REJECTED ({last.decision.rejection}), a public revert visible to everyone.{' '}
+              </>
+            ) : role === 'principal' || role === 'agent' ? (
+              <>Last decision: {last.decision.verdict}. </>
+            ) : (
+              <>Last decision: verdict encrypted for this view. </>
+            )}
+            Both vaults apply the same rules; only visibility differs.
           </p>
         )}
       </section>
@@ -193,11 +226,11 @@ export default function App() {
       <section className="panel limits-panel">
         <h2>Honest limits</h2>
         <ul>
-          <li>This page is an <b>offline simulation</b> driven by a TypeScript mirror of the contract rules. Handles shown here are illustrative placeholders, not real FHE ciphertexts. Real encrypted execution is proven by the local Hardhat + Zama FHEVM mock test suite; BSC testnet deployment is the next step.</li>
+          <li>This page is an <b>offline simulation</b> driven by a TypeScript mirror of the contract rules. Handles shown here are illustrative placeholders, not real FHE ciphertexts. Contract behavior is verified locally with the Hardhat + Zama FHEVM mock test suite, which simulates FHEVM semantics; that does not prove live encrypted execution on BSC testnet, which is the next step.</li>
           <li>The agent runner is <b>scripted</b>. No language model decides payments.</li>
           <li>Payee addresses, agent address, timing, nonces and the number of attempts are public. A payee learns the amount it received.</li>
           <li>Public-fact failures (replay, bad signature, revoked, not allowlisted) revert, which is visible. Secret-dependent failures never revert; they settle as encrypted zero.</li>
-          <li>A HOLD consumes the request nonce. To pay after approval, the agent signs a new request whose requestId the principal approved.</li>
+          <li>A HOLD is final and consumes its nonce and requestId. To pay the invoice afterwards, the agent creates a new request with a fresh nonce and a fresh requestId; the principal approves that new requestId (bound to the payee and an encrypted maximum amount), and the agent then submits the new request referencing the approved requestId.</li>
           <li>Gas patterns across outcomes have not yet been measured on BSC testnet.</li>
           <li>The .ai4 name is a lookup anchor only. Spending authority comes from the principal-set mandate.</li>
         </ul>
