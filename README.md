@@ -10,7 +10,7 @@ A principal funds an AI agent vault in confidential cUSDC (ERC-7984) and sets an
 > **Live web demo:** https://thesingulant.github.io/ai4-veiled-mandate/  
 > **Source:** https://github.com/TheSingulant/ai4-veiled-mandate
 
-> **Status (Dec 24, 2026):** source is public at https://github.com/TheSingulant/ai4-veiled-mandate and the guest-mode web demo is live at https://thesingulant.github.io/ai4-veiled-mandate/. Contracts and tests run on the local Hardhat chain with the Zama FHEVM mock. **Not yet deployed to BSC testnet**. The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
+> **Status (Dec 24, 2026):** source is public at https://github.com/TheSingulant/ai4-veiled-mandate and the guest-mode web demo is live at https://thesingulant.github.io/ai4-veiled-mandate/. **Contracts are live on BSC testnet (chain 97)** as of Dec 26, 2026: `AI4VeiledMandateVault` at [`0x976dd9317D468A595B90518a093B584a886B4d2f`](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f) and `PlainMandateVault` at [`0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A`](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A) (see [Deployed addresses](#deployed-addresses)). Tests run on the local Hardhat chain with the Zama FHEVM mock. The full multi-role `scripts/testnet-scenarios.ts` run (ALLOW / BLOCK / HOLD) has **not** run yet; it still needs more tBNB for gas. The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
 
 ## Why confidentiality matters
 
@@ -90,7 +90,7 @@ npm --prefix web run dev # guest-mode demo at http://localhost:5173
 
 ## Honest limits
 
-- Not yet deployed on BSC testnet. FHE gas and latency on chain 97 are unmeasured. On the local mock, a veiled `pay` used about 3.4M to 3.7M gas, against about 0.1M to 0.2M for the plaintext baseline.
+- The vaults are deployed on BSC testnet (chain 97), but no mandate or payment transaction has been sent there yet. FHE gas and latency on chain 97 are unmeasured. On the local mock, a veiled `pay` used about 3.4M to 3.7M gas, against about 0.1M to 0.2M for the plaintext baseline.
 - **Gas side channel:** on the local mock, settled outcomes used different amounts of gas (ALLOW about 3.71M, HOLD about 3.48M, BLOCK about 3.42M in `reports/leakage-report.md`). Every outcome, including HOLD and BLOCK, calls the token's `confidentialTransfer` (with an encrypted zero when the policy fails), so the gap is not simply "a transfer happened"; it comes from data-dependent differences inside the confidential token and FHE operations. An observer who studies gas may be able to infer whether a payment went through. Amounts and limits are not revealed by this. A controlled live FHEVM gas comparison on BSC testnet is still to be measured.
 - Payee addresses, agent address, timing, nonces and number of attempts are public. A payee learns the amount it received.
 - Public-fact failures revert and are visible. Secret-dependent failures settle as encrypted zero.
@@ -117,7 +117,7 @@ This is a fresh codebase. Two earlier AI⁴ projects overlap in concept and are 
 
 What is new here: encrypted limits and amounts, zero-on-failure settlement, encrypted verdicts, encrypted split-payment detection, principal approval override, payee selective disclosure, and the before/after leakage comparison. Details are in [PRIOR_WORK.md](PRIOR_WORK.md).
 
-## BSC testnet deploy (staged, not yet run)
+## BSC testnet deploy (contracts deployed Dec 26, 2026)
 
 The deploy script takes its network from `VEILED_NETWORK`, not from `--network`:
 
@@ -138,10 +138,21 @@ It writes `deployments/97.json` with both vault addresses, the deployer, and eac
 
 | Network | Contract | Address |
 | --- | --- | --- |
-| BSC testnet (97) | AI4VeiledMandateVault | not deployed yet |
-| BSC testnet (97) | PlainMandateVault | not deployed yet |
+| BSC testnet (97) | AI4VeiledMandateVault | [`0x976dd9317D468A595B90518a093B584a886B4d2f`](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f) |
+| BSC testnet (97) | PlainMandateVault | [`0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A`](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A) |
 | BSC testnet (97) | cUSDCMock (Zama) | `0xbD875FBC6048461f703691793049Da082CeF9e78` |
 | BSC testnet (97) | USDCMock (Zama) | `0xf468c93b4f9c5fc72698d0674b7c5c61ced124dc` |
+
+Deployed Dec 26, 2026 from testnet-only deployer `0xAFf7b9D36C1d174E64FB54E98Ae7315D29A7e882` at the live gas price of 0.1 gwei:
+
+| Contract | Deploy tx | Block | Gas used | Cost |
+| --- | --- | --- | --- | --- |
+| AI4VeiledMandateVault | [`0xeb44015acedd38f5fdfe47dc04cd459db29a5f1a5f60b058eb121ad1d05ba9df`](https://testnet.bscscan.com/tx/0xeb44015acedd38f5fdfe47dc04cd459db29a5f1a5f60b058eb121ad1d05ba9df) | 150752725 | 2,956,075 | 0.0002956075 tBNB |
+| PlainMandateVault | [`0x96859ecad38a6498eefe0c6d6c0ae7f096770619bccb665f2dd531b591b0699c`](https://testnet.bscscan.com/tx/0x96859ecad38a6498eefe0c6d6c0ae7f096770619bccb665f2dd531b591b0699c) | 150752734 | 1,440,375 | 0.0001440375 tBNB |
+
+Both receipts have status `0x1`, and `eth_getCode` returns bytecode for both addresses (12,965 and 6,339 bytes). `token()` returns the Zama cUSDCMock on the veiled vault and the USDCMock on the plain vault. Total deploy cost was 0.000439645 tBNB, leaving 0.000560355 tBNB on the deployer. The deploy record is `deployments/97.json` (gitignored, local only).
+
+The full multi-role `scripts/testnet-scenarios.ts` run has **not** been executed on chain 97. As written, it first tops the scripted agent up to 0.02 tBNB for gas, which is more than the 0.000560355 tBNB left. Even with a smaller agent top-up, the setup steps plus five veiled payments (about 3.4M to 3.7M gas each on the local mock) would need more than the remaining balance. Roughly 0.003 tBNB more would cover a trimmed run; the unmodified runner needs the deployer to hold about 0.02 tBNB plus setup gas.
 
 ## License
 

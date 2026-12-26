@@ -8,7 +8,7 @@
 **Demo video (Unlisted):** https://youtu.be/LYkIIo4ZIBg
 **Public repo:** https://github.com/TheSingulant/ai4-veiled-mandate
 **Live web demo:** https://thesingulant.github.io/ai4-veiled-mandate/
-**Package status (Thu Dec 24, 2026):** public repo and GitHub Pages demo are live. **Not** deployed to BSC testnet yet (fresh testnet-only deployer awaits a faucet drip), **not** submitted on HackQuest. Each of those steps needs the owner's approval.
+**Package status (Thu Dec 24, 2026):** public repo and GitHub Pages demo are live. **Contracts are live on BSC testnet (chain 97)** as of Dec 26, 2026 (addresses below), but the full multi-role scenario run has not been executed yet; **not** submitted on HackQuest. Each of those steps needs the owner's approval.
 
 ---
 
@@ -66,14 +66,14 @@ AI4 Veiled Mandate lets a principal fund an AI agent vault in confidential cUSDC
 | Test suite | **88 / 88 passing**: 51 contract tests on the local Hardhat chain with the Zama FHEVM mock + 20 TypeScript policy-model tests + 17 web tests. Typechecks pass. Vite production build succeeds. Re-run Dec 25, 2026 after review fixes. |
 | Web demo | Runs locally in guest mode as an **offline simulation** (TypeScript mirror). It is not connected to a chain. |
 | Real FHE execution | Verified **only** on the local Zama FHEVM mock. |
-| BSC testnet (chain 97) | **Not deployed.** Deployment is staged and ready to run once approved (see runbook). Testnet gas and latency are unmeasured. |
+| BSC testnet (chain 97) | **Deployed.** `AI4VeiledMandateVault` [`0x976dd9317D468A595B90518a093B584a886B4d2f`](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f), deploy tx [`0xeb44015a…`](https://testnet.bscscan.com/tx/0xeb44015acedd38f5fdfe47dc04cd459db29a5f1a5f60b058eb121ad1d05ba9df); `PlainMandateVault` [`0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A`](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A), deploy tx [`0x96859eca…`](https://testnet.bscscan.com/tx/0x96859ecad38a6498eefe0c6d6c0ae7f096770619bccb665f2dd531b591b0699c). Both receipts status `0x1`. Scenario transactions (ALLOW / BLOCK / HOLD) not yet run; FHE payment gas and latency on chain 97 are unmeasured. |
 | Local deploy record | `deployments/31337.json` (local chain only). |
 
 **Gas note (local FHEVM mock):** a veiled `pay` used about **3.59M gas for ALLOW, 3.37M for HOLD and 3.31M for BLOCK**, against about 0.1M to 0.2M for the plaintext baseline. Every outcome, including HOLD and BLOCK, calls the token's `confidentialTransfer` (with an encrypted zero on policy failure), so the gap is not simply a real transfer happening; it comes from data-dependent differences inside the confidential token and FHE operations. An observer who studies gas may infer **whether** a payment went through, but not the amounts or limits. Whether the gap persists on BSC testnet still needs measuring.
 
 ## 8. Honest Limits
 
-- Not yet deployed on BSC testnet; FHE gas and latency on chain 97 are unmeasured.
+- Deployed on BSC testnet (chain 97), but no scenario transactions have run there yet; FHE payment gas and latency on chain 97 are unmeasured.
 - Gas side channel as described above.
 - Payee addresses, agent address, timing, nonces and number of attempts are public. A payee learns the amount it received.
 - Public-fact failures revert and are visible; secret-dependent failures settle as encrypted zero.
@@ -123,7 +123,7 @@ The walkthrough shows the local guest-mode simulation. The video says so on scre
 **Tagline:** Give your AI agent a budget on BNB Chain without publishing the budget.
 
 **Short description:**
-AI4 Veiled Mandate by The Singulant lets a principal give an AI agent a spending budget on BNB Chain without publishing it. The per-payment cap, daily cap and per-payee approval threshold are stored on-chain only as Zama FHEVM `euint64` ciphertexts, and payouts use confidential cUSDC (ERC-7984). The agent signs EIP-712 payment requests with an encrypted amount. The vault checks each request on ciphertexts and returns an encrypted ALLOW, HOLD or BLOCK verdict. Policy failures settle as an encrypted zero instead of reverting, so revert data cannot reveal the limits. Every decision writes an audit receipt that commits to the agent's signed request. 88/88 automated tests pass (51 contract tests on the local Zama FHEVM mock, 20 policy-model tests, 17 web tests). The web console runs in guest mode as an offline simulation. BSC testnet deployment is staged.
+AI4 Veiled Mandate by The Singulant lets a principal give an AI agent a spending budget on BNB Chain without publishing it. The per-payment cap, daily cap and per-payee approval threshold are stored on-chain only as Zama FHEVM `euint64` ciphertexts, and payouts use confidential cUSDC (ERC-7984). The agent signs EIP-712 payment requests with an encrypted amount. The vault checks each request on ciphertexts and returns an encrypted ALLOW, HOLD or BLOCK verdict. Policy failures settle as an encrypted zero instead of reverting, so revert data cannot reveal the limits. Every decision writes an audit receipt that commits to the agent's signed request. 88/88 automated tests pass (51 contract tests on the local Zama FHEVM mock, 20 policy-model tests, 17 web tests). The web console runs in guest mode as an offline simulation. The contracts are live on BSC testnet (chain 97): AI4VeiledMandateVault 0x976dd9317D468A595B90518a093B584a886B4d2f and PlainMandateVault 0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A.
 
 **Track:** Zama: Confidential Onchain Finance
 
@@ -206,10 +206,10 @@ HackQuest requires four links plus a single-choice track. The Zama track additio
 | Project name, tagline, description | HackQuest | Ready (section 11) | Nothing |
 | Track: Zama, Confidential Onchain Finance | HackQuest (single choice) | Ready | Select Zama on the form |
 | Codebase URL | HackQuest | Ready | https://github.com/TheSingulant/ai4-veiled-mandate (public) |
-| App website URL | HackQuest + Zama live web demo | Ready (hosted) | https://thesingulant.github.io/ai4-veiled-mandate/ returns HTTP 200 and renders. It is the guest-mode offline simulation. Zama also asks for a functioning BSC testnet deployment, which is still pending |
+| App website URL | HackQuest + Zama live web demo | Ready (hosted) | https://thesingulant.github.io/ai4-veiled-mandate/ returns HTTP 200 and renders. It is the guest-mode offline simulation. The contracts are live on BSC testnet (chain 97): [0x976dd9317D468A595B90518a093B584a886B4d2f](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f) and [0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A). The full scenario run on testnet is still pending |
 | Video pitch URL | HackQuest + Zama (≤ 3:00) | Ready | https://youtu.be/LYkIIo4ZIBg (Unlisted, 2:45, The Singulant) |
 | X post / thread URL | HackQuest + Zama | Ready | https://x.com/SingulantChain/status/2136679386912837923 |
-| BSC testnet deployment (addresses, tx hashes) | Zama | Not ready | Fresh testnet-only deployer `0xAFf7b9D36C1d174E64FB54E98Ae7315D29A7e882` has 0 tBNB. After a faucet drip: `VEILED_NETWORK=bscTestnet` deploy, then `scripts/testnet-scenarios.ts` |
+| BSC testnet deployment (addresses, tx hashes) | Zama | Deployed; scenarios pending | Live on chain 97. AI4VeiledMandateVault: [0x976dd9317D468A595B90518a093B584a886B4d2f](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f), tx [0xeb44015acedd38f5fdfe47dc04cd459db29a5f1a5f60b058eb121ad1d05ba9df](https://testnet.bscscan.com/tx/0xeb44015acedd38f5fdfe47dc04cd459db29a5f1a5f60b058eb121ad1d05ba9df). PlainMandateVault: [0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A), tx [0x96859ecad38a6498eefe0c6d6c0ae7f096770619bccb665f2dd531b591b0699c](https://testnet.bscscan.com/tx/0x96859ecad38a6498eefe0c6d6c0ae7f096770619bccb665f2dd531b591b0699c). Deployed from `0xAFf7b9D36C1d174E64FB54E98Ae7315D29A7e882` for 0.000439645 tBNB total at 0.1 gwei; 0.000560355 tBNB remains. `scripts/testnet-scenarios.ts` has not run: it tops the agent up to 0.02 tBNB, so it needs more tBNB (about 0.003 tBNB more for a trimmed run) |
 | Prior-work disclosure | Recommended | Ready | `PRIOR_WORK.md` |
 | Pitch deck / slides | Not requested | n/a | None needed |
 | HackQuest registration | Required to submit | Unverified | Confirm the Singulant HackQuest account is registered |
