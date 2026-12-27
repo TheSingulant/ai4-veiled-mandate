@@ -1,4 +1,23 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="AI4 Veiled Mandate: Confidential Agent Spending Vault on BNB Chain + Zama FHEVM" width="100%">
+</p>
+
 # AI4 Veiled Mandate
+
+<p align="center">
+  <a href="https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f"><img alt="Live on BSC Testnet (chain 97)" src="https://img.shields.io/badge/Live-BSC%20Testnet%20(chain%2097)-F0B90B?style=for-the-badge&logo=binance&logoColor=white"></a>
+  <img alt="88/88 tests passing" src="https://img.shields.io/badge/Tests-88%2F88%20passing-2ea44f?style=for-the-badge&logo=checkmarx&logoColor=white">
+  <img alt="Zama FHEVM" src="https://img.shields.io/badge/Zama-FHEVM%20%2B%20ERC--7984-6f42c1?style=for-the-badge">
+  <a href="https://thesingulant.github.io/ai4-veiled-mandate/"><img alt="Live demo" src="https://img.shields.io/badge/Live%20Demo-GitHub%20Pages-0a66c2?style=for-the-badge&logo=githubpages&logoColor=white"></a>
+  <a href="https://youtu.be/LYkIIo4ZIBg"><img alt="Demo video" src="https://img.shields.io/badge/Demo%20Video-YouTube-ff0000?style=for-the-badge&logo=youtube&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <b><a href="https://thesingulant.github.io/ai4-veiled-mandate/">Live demo</a></b> ·
+  <b><a href="https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f">AI4VeiledMandateVault on BscScan</a></b> ·
+  <b><a href="https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A">PlainMandateVault on BscScan</a></b> ·
+  <b><a href="https://youtu.be/LYkIIo4ZIBg">Demo video (2:45)</a></b>
+</p>
 
 **The Singulant · AI⁴**: give your AI agent a budget on BNB Chain without publishing the budget.
 
@@ -11,6 +30,47 @@ A principal funds an AI agent vault in confidential cUSDC (ERC-7984) and sets an
 > **Source:** https://github.com/TheSingulant/ai4-veiled-mandate
 
 > **Status (Dec 24, 2026):** source is public at https://github.com/TheSingulant/ai4-veiled-mandate and the guest-mode web demo is live at https://thesingulant.github.io/ai4-veiled-mandate/. **Contracts are live on BSC testnet (chain 97)** as of Dec 26, 2026: `AI4VeiledMandateVault` at [`0x976dd9317D468A595B90518a093B584a886B4d2f`](https://testnet.bscscan.com/address/0x976dd9317D468A595B90518a093B584a886B4d2f) and `PlainMandateVault` at [`0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A`](https://testnet.bscscan.com/address/0xa2C975F2347d900edb09b4dfc3C2bF6738C55A1A) (see [Deployed addresses](#deployed-addresses)). Tests run on the local Hardhat chain with the Zama FHEVM mock. The full multi-role `scripts/testnet-scenarios.ts` run (ALLOW / BLOCK / HOLD) has **not** run yet; it still needs more tBNB for gas. The web demo is a no-login guest mode driven by a TypeScript mirror of the contract rules and is labelled "Offline simulation".
+
+## Architecture
+
+```mermaid
+flowchart LR
+  P0["Principal<br/>creates mandate, sets encrypted limits,<br/>funds vault, approves held requests"]
+  A[".ai4 Agent (scripted)<br/>signs EIP-712 PaymentRequest<br/>with encrypted amount handle"]
+  G{"Public-fact checks<br/>caller, allowlist, expiry,<br/>nonce, signature"}
+  V["AI4VeiledMandateVault<br/>Zama FHEVM on BNB Chain<br/>encrypted caps, spend, approvals"]
+  T["cUSDC (ERC-7984)<br/>confidential transfer<br/>encrypted 0 on policy failure"]
+  R["Receipt<br/>encrypted verdict ALLOW / HOLD / BLOCK<br/>commits to signed request"]
+
+  P0 -- "encrypted Rulebook mandate" --> V
+  A -- "signed payment request" --> G
+  G -- "pass" --> V
+  G -- "fail: revert (REJECTED)" --> X["Public revert"]
+  V -- "FHE checks on ciphertexts" --> T
+  V --> R
+
+  R --> VP["Principal view<br/>limits, spend, balance, verdict"]
+  R --> VA["Agent view<br/>own outcome and sent amount"]
+  R --> VY["Payee view<br/>own received amount only"]
+  R --> VU["Auditor view (optional)<br/>scoped ACL"]
+  R --> VO["Public observer view<br/>ciphertext handles only"]
+
+  classDef enc fill:#1e1a33,stroke:#a78bfa,color:#e8f1fa;
+  classDef pub fill:#0f1722,stroke:#22d3ee,color:#e8f1fa;
+  class V,T,R enc;
+  class A,G,P0 pub;
+```
+
+Role-scoped views are enforced by the Zama FHE access-control list (ACL): each stored handle is granted only to the roles in the [disclosure matrix](#disclosure-matrix). Nothing is made publicly decryptable.
+
+## Visual walkthrough
+
+Screenshots of the live guest-mode web demo ([GitHub Pages](https://thesingulant.github.io/ai4-veiled-mandate/)). It is an offline simulation driven by a TypeScript mirror of the contract rules; the handles shown are illustrative placeholders, not FHE ciphertexts.
+
+| Principal view | Public observer view | Payee view (scoped disclosure) |
+| --- | --- | --- |
+| ![Principal view: active mandate and principal approval scenario](docs/assets/screen-principal.png) | ![Public observer view: encrypted handles and VERDICT ENCRYPTED](docs/assets/screen-observer-privacy.png) | ![Payee view: a vendor decrypts only the amounts it received](docs/assets/screen-auditor.png) |
+| **Principal.** The active `procurement.ai4` mandate (per-payment cap 100, daily cap 250, approval threshold 60, 1,000 cUSDC funded) and the principal-approval scenario: an 80 invoice settles as HOLD, then a new approved request settles as ALLOW. The principal decrypts limits and receipts. | **Public observer.** The plaintext baseline leaks every amount and running total, while the veiled vault shows only ciphertext handles and **VERDICT ENCRYPTED** for every payment, including the HOLD. | **Payee (Vendor A).** The vendor decrypts only the 50 it received on its own payments; payments to Vendor B show "received amount encrypted for this vendor". Limits, verdicts and budget stay encrypted. The demo has no separate auditor toggle; the auditor's access is shown in the disclosure matrix. |
 
 ## Why confidentiality matters
 
@@ -62,6 +122,7 @@ scripts/testnet-scenarios.ts  BSC testnet ALLOW / BLOCK / HOLD run -> reports/bs
 scripts/demo-local.ts         offline end-to-end run + leakage report
 reports/                      generated local run + leakage report
 web/                          React + Vite guest-mode demo (offline simulation)
+docs/assets/                  README banner and web demo screenshots
 PRIOR_WORK.md                 prior-work disclosure
 LICENSE                       MIT
 ```
